@@ -1,0 +1,50 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Arena</title>
+</head>
+<body>
+    <h1>Arena</h1>
+    <p id="status">Connecting...</p>
+
+    <input id="message" placeholder="Enter a message">
+    <button id="send">Send</button>
+
+    <pre id="output"></pre>
+
+    <script>
+        const status = document.getElementById("status");
+        const output = document.getElementById("output");
+        const input = document.getElementById("message");
+
+        const socket = new WebSocket(
+            `ws://${window.location.host}/ws`
+        );
+
+        socket.onopen = () => {
+            status.textContent = "Connected";
+        };
+
+        socket.onmessage = event => {
+            output.textContent += event.data + "\n";
+        };
+
+        socket.onclose = () => {
+            status.textContent = "Disconnected";
+        };
+
+        socket.onerror = () => {
+            status.textContent = "Connection error";
+        };
+
+        document.getElementById("send").onclick = () => {
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send(input.value);
+                input.value = "";
+            }
+        };
+    </script>
+</body>
+</html>
