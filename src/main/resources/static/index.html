@@ -2,49 +2,224 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Arena</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matcha Arena</title>
+<style>
+    body {
+        margin: 0;
+        background: #101827;
+        color: #e2e8f0;
+        font-family: system-ui, sans-serif;
+        text-align: center;
+    }
+
+    header { margin: 24px 0; }
+    h1 { margin-bottom: 8px; }
+
+    #status { color: #94a3b8; }
+
+    canvas {
+        background: #172339;
+        border: 2px solid #475569;
+        border-radius: 8px;
+        max-width: 95vw;
+    }
+
+    #info {
+        margin: 14px;
+        color: #94a3b8;
+        font-size: 14px;
+    }
+</style>
 </head>
 <body>
-    <h1>Arena</h1>
-    <p id="status">Connecting...</p>
 
-    <input id="message" placeholder="Enter a message">
-    <button id="send">Send</button>
+<header>
+    <h1>Matcha Arena</h1>
+    <div id="status">Connecting...</div>
+</header>
 
-    <pre id="output"></pre>
+<canvas id="arena" width="800" height="600"></canvas>
 
-    <script>
-        const status = document.getElementById("status");
-        const output = document.getElementById("output");
-        const input = document.getElementById("message");
+<div id="info">
+    Move with WASD or arrow keys.
+    Open another tab to join the arena.
+    <p id="playerCount">Players: 0</p>
+</div>
 
-        const socket = new WebSocket(
-            `ws://${window.location.host}/ws`
-        );
+<script>
+const canvas = document.getElementById("arena");
+const ctx = canvas.getContext("2d");
+const status = document.getElementById("status");
+const playerCount = document.getElementById("playerCount");
 
-        socket.onopen = () => {
-            status.textContent = "Connected";
-        };
+const protocol =
+    location.protocol === "https:" ? "wss:" : "ws:";
 
-        socket.onmessage = event => {
-            output.textContent += event.data + "\n";
-        };
+const socket = new WebSocket(
+    `${protocol}//${location.host}/ws`
+);
 
-        socket.onclose = () => {
-            status.textContent = "Disconnected";
-        };
+let playerId = null;
+let players = [];
+let tick = 0;
 
-        socket.onerror = () => {
-            status.textContent = "Connection error";
-        };
+const keys = new Set();
 
-        document.getElementById("send").onclick = () => {
-            if (socket.readyState === WebSocket.OPEN) {
-                socket.send(input.value);
-                input.value = "";
-            }
-        };
-    </script>
+const movementKeys = new Set([
+    "KeyW", "KeyA", "KeyS", "KeyD",
+    "ArrowUp", "ArrowDown",
+    "ArrowLeft", "ArrowRight"
+]);
+
+window.addEventListener("keydown", event => {
+    if (movementKeys.has(event.code)) {
+        event.preventDefault();
+        keys.add(event.code);
+    }
+});
+
+window.addEventListener("keyup", event => {
+    if (movementKeys.has(event.code)) {
+        event.preventDefault();
+        keys.delete(event.code);
+    }
+});
+
+window.addEventListener("blur", () => {
+    keys.clear();
+});
+
+socket.onopen = () => {
+    status.textContent = "Connected";
+};
+
+socket.onclose = () => {
+    status.textContent = "Disconnected";
+};
+
+socket.onerror = () => {
+    status.textContent = "Connection error";
+};
+
+socket.onmessage = event => {
+    let message;
+
+    try {
+        message = JSON.parse(event.data);
+    } catch {
+        console.warn("Non-JSON message:", event.data);
+        return;
+    }
+
+    switch (message.type) {
+        case "welcome":
+            playerId = message.playerId;
+            break;
+
+        case "state":
+            players = message.players;
+            tick = message.tick;
+            playerCount.textContent =
+                `Players: ${players.length}`;
+            break;
+
+        default:
+            console.warn("Unknown message:", message);
+    }
+};
+
+function sendInput() {
+    if (socket.readyState !== WebSocket.OPEN) {
+        return;
+    }
+
+    let dx = 0;
+    let dy = 0;
+
+    if (keys.has("KeyW") || keys.has("ArrowUp"))
+        dy -= 1;
+
+    if (keys.has("KeyS") || keys.has("ArrowDown"))
+        dy += 1;
+
+    if (keys.has("KeyA") || keys.has("ArrowLeft"))
+        dx -= 1;
+
+    if (keys.has("KeyD") || keys.has("ArrowRight"))
+        dx += 1;
+
+    socket.send(JSON.stringify({
+        type: "input",
+        dx,
+        dy
+    }));
+}
+
+// Send input at 20 Hz.
+setInterval(sendInput, 50);
+
+function drawGrid() {
+    ctx.strokeStyle = "#26354c";
+    ctx.lineWidth = 1;
+
+    for (let x = 0; x <= canvas.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+    }
+
+    for (let y = 0; y <= canvas.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+    }
+}
+
+function drawPlayer(player) {
+    const local = player.playerId === playerId;
+    const radius = 12;
+
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = local ? "#38bdf8" : "#fb923c";
+    ctx.fill();
+
+    ctx.strokeStyle = "#e2e8f0";
+    ctx.lineWidth = local ? 2 : 1;
+    ctx.stroke();
+
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillText(
+        local ? "You" : player.playerId.slice(0, 6),
+        player.x,
+        player.y - 20
+    );
+}
+
+function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    drawGrid();
+
+    for (const player of players) {
+        drawPlayer(player);
+    }
+
+    ctx.font = "12px monospace";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(`Tick: ${tick}`, 12, 20);
+
+    requestAnimationFrame(render);
+}
+
+requestAnimationFrame(render);
+</script>
 </body>
 </html>
