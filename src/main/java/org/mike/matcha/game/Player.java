@@ -1,26 +1,21 @@
 package org.mike.matcha.game;
 
 public class Player {
+   private static final Position START_POSITION = new Position(400.0f, 300.0f);
    private String playerId;
-   private Position pos = new Position(0.0f, 0.0f);
-   private float dir;
+   private Position pos = START_POSITION;
 
    public Player(String playerId) {
       this.playerId = playerId;
    }
 
-   public Player(String playerId, Position pos, float dir) {
+   public Player(String playerId, Position pos) {
     this.playerId = playerId;
     this.pos = pos;
-    this.dir = dir;
    }
 
    public void move(float dx, float dy) {
     pos = new Position(pos.x + dx, pos.y + dy);
-   }
-
-   public void updateDirection(float dir) {
-    this.dir = dir;
    }
 
    public String getPlayerId() {

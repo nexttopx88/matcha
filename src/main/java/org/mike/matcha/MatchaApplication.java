@@ -10,9 +10,11 @@ import jakarta.annotation.PreDestroy;
 
 @SpringBootApplication
 public class MatchaApplication {
+	private final GameLoop gameLoop;
 
-	@Autowired
-	private GameLoop gameLoop;
+	public MatchaApplication(GameLoop gameLoop) {
+		this.gameLoop = gameLoop;
+	}
 
 	public static void main(String[] args) {
 		SpringApplication.run(MatchaApplication.class, args);
