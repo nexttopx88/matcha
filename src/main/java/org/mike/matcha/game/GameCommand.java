@@ -1,6 +1,6 @@
 package org.mike.matcha.game;
 
-import org.mike.matcha.game.Player.Position;
+import org.mike.matcha.game.Player.Direction;
 
 // TODO: make field immutable (and private?)
 // TODO: convert to interface and records
@@ -46,17 +46,17 @@ public abstract class GameCommand {
     }
 
     public static class MoveCommand extends GameCommand {
-        public Position dirVec;
+        public Direction direction;
 
-        public MoveCommand(String playerId, Position dirVec) {
+        public MoveCommand(String playerId, Direction direction) {
             super(playerId);
-            this.dirVec = dirVec;
+            this.direction = direction;
             this.type = CommandType.MOVE;
         }
 
         @Override
         public void execute(Game game) {
-            game.updatePlayerPosition(playerId, dirVec);
+            game.updatePlayerDirection(playerId, direction);
         }
     }
 }

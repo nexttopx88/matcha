@@ -19,7 +19,7 @@ import org.mike.matcha.game.GameCommand.LeaveCommand;
 import org.mike.matcha.game.GameCommand.MoveCommand;
 import org.mike.matcha.game.GameLoop;
 import org.mike.matcha.game.Player;
-import org.mike.matcha.game.Player.Position;
+import org.mike.matcha.game.Player.Direction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -75,7 +75,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         try {
             MoveCommandDo moveCmdDo = objectMapper.readValue(
                 message.getPayload(), MoveCommandDo.class);
-            gameLoop.addCommand(new MoveCommand(playerId, new Position(moveCmdDo.dx(), moveCmdDo.dy())));
+            gameLoop.addCommand(new MoveCommand(playerId, new Direction(moveCmdDo.dx(), moveCmdDo.dy())));
 
             logger.debug("Received: {}", message.getPayload());
             session.sendMessage(new TextMessage("Echo: " + message.getPayload()));
@@ -103,14 +103,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 	public void startBroadcastLoop() {
         int periodMs = 50;
         broadcastScheduler.scheduleAtFixedRate(() -> {
-            Collection<Player> players = gameLoop.getGameSnapshot();
-            List<PlayerDo> playerDos = players.stream()
-                .map(p -> new PlayerDo(
-                    p.getPlayerId(),
-                    p.getPosition().x(),
-                    p.getPosition().y()
-                )).toList();
-            GameStateDo gameStateDo = new GameStateDo("state", 50, playerDos);
+            GameStateDo gameStateDo = gameLoop.getGameSnapshot();
             String gameStatePayload = objectMapper.writeValueAsString(gameStateDo);
             TextMessage gameStateMessage = new TextMessage(gameStatePayload);
             sessionRegistry.forEach(s -> {
