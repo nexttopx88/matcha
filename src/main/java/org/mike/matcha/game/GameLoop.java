@@ -7,8 +7,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import org.mike.matcha.data.GameStateDo;
-import org.mike.matcha.data.PlayerDo;
+import org.mike.matcha.protocol.GameSnapshot;
+import org.mike.matcha.protocol.PlayerDo;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -19,7 +19,7 @@ public class GameLoop {
     private final Game game;
     private final long periodMs = 50;
 
-    private volatile GameStateDo gameSnapshot;
+    private volatile GameSnapshot gameSnapshot;
     private long tick = 0;
     private long lastTime = System.currentTimeMillis();
 
@@ -56,10 +56,10 @@ public class GameLoop {
                 p.getPosition().x(),
                 p.getPosition().y()
             )).toList();
-        this.gameSnapshot = new GameStateDo("state", tick, playerDos);
+        this.gameSnapshot = new GameSnapshot("state", tick, playerDos);
     }
 
-    public GameStateDo getGameSnapshot() {
+    public GameSnapshot getGameSnapshot() {
         return gameSnapshot;
     }
 
