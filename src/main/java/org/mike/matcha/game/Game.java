@@ -1,9 +1,9 @@
 package org.mike.matcha.game;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.mike.matcha.game.Player.Direction;
 import org.mike.matcha.game.Player.Position;
@@ -11,11 +11,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class Game {
-    private Map<String, Player> players = new ConcurrentHashMap<>();
+    private final Map<String, Player> players = new HashMap<>();
     private final int arenaWidth = 800;
     private final int arenaHeight = 600;
+    private final int avatarRadius = 12; 
     private final float speed = 200.0f;
-    private final float dt = 0.05f;
 
     public void addPlayer(Player player) {
         players.put(player.getPlayerId(), player);
@@ -30,7 +30,7 @@ public class Game {
         p.setDirection(direction);
     }
 
-    public void update(long time) {
+    public void update(float dt) {
         for (Player p : players.values()) {
             Position oldPos = p.getPosition();
             Direction dir = p.getDirection();
@@ -43,10 +43,10 @@ public class Game {
             }
             float newX = oldPos.x() + dx * speed * dt;
             float newY = oldPos.y() + dy * speed * dt;
-            if (newX < 0) newX = 0;
-            else if (newX > arenaWidth) newX = arenaWidth;
-            if (newY < 0) newY = 0;
-            else if (newY > arenaHeight) newY = arenaHeight;
+            if (newX < avatarRadius) newX = avatarRadius;
+            else if (newX > arenaWidth - avatarRadius) newX = arenaWidth - avatarRadius;
+            if (newY < avatarRadius) newY = avatarRadius;
+            else if (newY > arenaHeight - avatarRadius) newY = arenaHeight - avatarRadius;
             p.setPosition(new Position(newX, newY));
         }
     }

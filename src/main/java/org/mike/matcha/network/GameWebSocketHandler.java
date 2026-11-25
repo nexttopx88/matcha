@@ -1,7 +1,5 @@
 package org.mike.matcha.network;
 
-import java.util.Collection;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -13,12 +11,10 @@ import java.util.concurrent.TimeUnit;
 import org.mike.matcha.data.GameStateDo;
 import org.mike.matcha.data.JoinCommandDo;
 import org.mike.matcha.data.MoveCommandDo;
-import org.mike.matcha.data.PlayerDo;
 import org.mike.matcha.game.GameCommand.JoinCommand;
 import org.mike.matcha.game.GameCommand.LeaveCommand;
 import org.mike.matcha.game.GameCommand.MoveCommand;
 import org.mike.matcha.game.GameLoop;
-import org.mike.matcha.game.Player;
 import org.mike.matcha.game.Player.Direction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -78,7 +74,6 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             gameLoop.addCommand(new MoveCommand(playerId, new Direction(moveCmdDo.dx(), moveCmdDo.dy())));
 
             logger.debug("Received: {}", message.getPayload());
-            session.sendMessage(new TextMessage("Echo: " + message.getPayload()));
         } catch (JacksonException ex) {
             logger.warn("Move message parse error: {}", ex.getMessage(), ex);
             session.sendMessage(new TextMessage("Error: invalid message format"));
@@ -104,6 +99,10 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         int periodMs = 50;
         broadcastScheduler.scheduleAtFixedRate(() -> {
             GameStateDo gameStateDo = gameLoop.getGameSnapshot();
+            if (gameStateDo == null) {
+                return;
+            }
+            
             String gameStatePayload = objectMapper.writeValueAsString(gameStateDo);
             TextMessage gameStateMessage = new TextMessage(gameStatePayload);
             sessionRegistry.forEach(s -> {
@@ -114,7 +113,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     logger.error("Error sending game state: {}", errMsg, e);
                 }
             });
-        }, 0, periodMs, TimeUnit.MILLISECONDS);
+        }, 50, periodMs, TimeUnit.MILLISECONDS);
 	}
 
     @PreDestroy

@@ -1,6 +1,5 @@
 package org.mike.matcha.game;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.Executors;
@@ -16,32 +15,32 @@ import org.springframework.stereotype.Component;
 public class GameLoop {
     private final ScheduledExecutorService scheduler =
         Executors.newSingleThreadScheduledExecutor();
-
     private final Queue<GameCommand> commandQueue = new LinkedBlockingQueue<>();
+    private final Game game;
+    private final long periodMs = 50;
 
-    public final Game game;
-
-    public GameStateDo gameSnapshot;
+    private volatile GameStateDo gameSnapshot;
+    private long tick = 0;
+    private long lastTime = System.currentTimeMillis();
 
     public GameLoop(Game game) {
         this.game = game;
     }
 
     public void start() {
-        long periodMs = 50;
         scheduler.scheduleAtFixedRate(() -> {
-            // drain commands
-            // apply to game
-            // advance simulation 50 ms
-            // snapshot of current game state
-            // broadcast state
             int n = commandQueue.size();
             for (int i = 0; i < n; i++) {
                 GameCommand c = commandQueue.remove();
                 c.execute(game);
             }
 
-            game.update(50);
+            long currTime = System.currentTimeMillis();
+            float dt = currTime - lastTime;
+            lastTime = currTime;
+            dt /= 1000;
+            game.update(dt);
+            tick++;
             publishSnapshot();
         }, 0, periodMs, TimeUnit.MILLISECONDS);
     }
@@ -50,14 +49,14 @@ public class GameLoop {
         commandQueue.add(command);
     }
 
-    public void publishSnapshot() {
+    private void publishSnapshot() {
         List<PlayerDo> playerDos = game.getPlayers().stream()
             .map(p -> new PlayerDo(
                 p.getPlayerId(),
                 p.getPosition().x(),
                 p.getPosition().y()
             )).toList();
-        this.gameSnapshot = new GameStateDo("state", 50, playerDos);
+        this.gameSnapshot = new GameStateDo("state", tick, playerDos);
     }
 
     public GameStateDo getGameSnapshot() {
