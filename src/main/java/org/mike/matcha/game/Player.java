@@ -11,11 +11,7 @@ public class Player {
     this.playerId = playerId;
     this.pos = pos;
    }
-
-   public void move(float dx, float dy) {
-    pos = new Position(pos.x + dx, pos.y + dy);
-   }
-
+   
    public String getPlayerId() {
       return this.playerId;
    }

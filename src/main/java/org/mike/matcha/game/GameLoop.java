@@ -9,10 +9,14 @@ import java.util.concurrent.TimeUnit;
 
 import org.mike.matcha.protocol.GameSnapshot;
 import org.mike.matcha.protocol.PlayerDo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
 public class GameLoop {
+    private static final Logger logger = LoggerFactory.getLogger(GameLoop.class);
+
     private final ScheduledExecutorService scheduler =
         Executors.newSingleThreadScheduledExecutor();
     private final Queue<GameCommand> commandQueue = new LinkedBlockingQueue<>();
@@ -21,27 +25,32 @@ public class GameLoop {
 
     private volatile GameSnapshot gameSnapshot;
     private long tick = 0;
-    private long lastTime = System.currentTimeMillis();
+    private long lastTimeNanos;
 
     public GameLoop(Game game) {
         this.game = game;
     }
 
     public void start() {
+        lastTimeNanos = System.nanoTime();
         scheduler.scheduleAtFixedRate(() -> {
-            int n = commandQueue.size();
-            for (int i = 0; i < n; i++) {
-                GameCommand c = commandQueue.remove();
-                c.execute(game);
-            }
+            try {
+                int n = commandQueue.size();
+                for (int i = 0; i < n; i++) {
+                    GameCommand c = commandQueue.remove();
+                    c.execute(game);
+                }
 
-            long currTime = System.currentTimeMillis();
-            float dt = currTime - lastTime;
-            lastTime = currTime;
-            dt /= 1000;
-            game.update(dt);
-            tick++;
-            publishSnapshot();
+                long currTimeNanos = System.nanoTime();
+                float dt = currTimeNanos - lastTimeNanos;
+                lastTimeNanos = currTimeNanos;
+                dt /= 1_000_000_000;
+                game.update(dt);
+                tick++;
+                publishSnapshot();
+            } catch (Exception e) {
+                logger.error("Game loop exception: ", e);
+            }
         }, 0, periodMs, TimeUnit.MILLISECONDS);
     }
 

@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import jakarta.annotation.PostConstruct;
@@ -36,8 +37,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final GameLoop gameLoop;
     private final ObjectMapper objectMapper;
 
-    private Map<String, String> sessionIdMap = new ConcurrentHashMap<>();
-    private Set<WebSocketSession> sessionRegistry = ConcurrentHashMap.newKeySet();
+    private final Map<String, String> sessionIdMap = new ConcurrentHashMap<>();
+    private final Map<String, WebSocketSession> sessionRegistry = new ConcurrentHashMap<>();
     
     private final ScheduledExecutorService broadcastScheduler =
         Executors.newSingleThreadScheduledExecutor();
@@ -50,22 +51,23 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void afterConnectionEstablished(WebSocketSession session)
             throws Exception {
+        WebSocketSession safe = new ConcurrentWebSocketSessionDecorator(session, 10_000, 512 * 1024);
 
         String playerId = UUID.randomUUID().toString();
-        sessionIdMap.put(session.getId(), playerId);
+        sessionIdMap.put(safe.getId(), playerId);
         gameLoop.addCommand(new JoinCommand(playerId));
 
-        sessionRegistry.add(session);
+        sessionRegistry.put(safe.getId(), safe);
 
-        logger.info("Connected: {}", session.getId());
-        JoinMessage joinCmdDo = new JoinMessage("welcome", playerId);
-        session.sendMessage(new TextMessage(objectMapper.writeValueAsString(joinCmdDo)));
+        logger.info("Connected: {}", safe.getId());
+        JoinMessage joinMessage = new JoinMessage("welcome", playerId);
+        safe.sendMessage(new TextMessage(objectMapper.writeValueAsString(joinMessage)));
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message)
             throws Exception {
-        if (!sessionRegistry.contains(session)) {
+        if (!sessionRegistry.containsKey(session.getId())) {
             logger.error("Command sent to disconnected session: " + session.getId());
             return;
         }
@@ -79,12 +81,21 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         try {
             MoveMessage moveMessage = objectMapper.readValue(
                 message.getPayload(), MoveMessage.class);
-            if (moveMessage.dx() < -1 || moveMessage.dx() > 1 || moveMessage.dy() < -1 || moveMessage.dy() > 1) {
-                logger.error("Invalid move parameter(s) dx: "+moveMessage.dx()+", dy: "+moveMessage.dy());
+            if (!moveMessage.type().equals("input")) {
+                logger.error("Invalid move message type: "+moveMessage.type());
+                return;
+            }
+                
+            float dx = moveMessage.dx();
+            float dy = moveMessage.dy();                
+            if (!Float.isFinite(dx) || !Float.isFinite(dy) ||
+                    dx < -1 || dx > 1 ||
+                    dy < -1 || dy > 1) {
+                logger.error("Invalid move parameter(s) dx: "+dx+", dy: "+dy);
                 return;
             }
             
-            gameLoop.addCommand(new MoveCommand(playerId, new Direction(moveMessage.dx(), moveMessage.dy())));
+            gameLoop.addCommand(new MoveCommand(playerId, new Direction(dx, dy)));
 
             logger.debug("Received: {}", message.getPayload());
         } catch (JacksonException ex) {
@@ -97,35 +108,49 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(
             WebSocketSession session,
             org.springframework.web.socket.CloseStatus status) {
+        cleanup(session);
+        logger.info("Disconnected: {}", session.getId());
+    }
 
+    @Override
+    public void handleTransportError(WebSocketSession session, Throwable exception) throws Exception {        
+        cleanup(session);
+        logger.error("Transport error for session {}", session.getId(), exception);
+    }
+
+    private void cleanup(WebSocketSession session) {
         String playerId = sessionIdMap.get(session.getId());
-        gameLoop.addCommand(new LeaveCommand(playerId));
+        if (playerId != null) {
+            gameLoop.addCommand(new LeaveCommand(playerId));
+        }
 
         sessionIdMap.remove(session.getId());
-        sessionRegistry.remove(session);
-
-        logger.info("Disconnected: {}", session.getId());
+        sessionRegistry.remove(session.getId());
     }
 
 	@PostConstruct
 	public void startBroadcastLoop() {
         int periodMs = 50;
         broadcastScheduler.scheduleAtFixedRate(() -> {
-            GameSnapshot gameSnapshot = gameLoop.getGameSnapshot();
-            if (gameSnapshot == null) {
-                return;
-            }
-            
-            String gameSnapshotPayload = objectMapper.writeValueAsString(gameSnapshot);
-            TextMessage gameStateMessage = new TextMessage(gameSnapshotPayload);
-            sessionRegistry.forEach(s -> {
-                try {
-                    s.sendMessage(gameStateMessage);
-                } catch (Exception e) {
-                    String errMsg = "sessionId: " + s.getId() + ", playerId: " + sessionIdMap.get(s.getId());
-                    logger.error("Error sending game state: {}", errMsg, e);
+            try {
+                GameSnapshot gameSnapshot = gameLoop.getGameSnapshot();
+                if (gameSnapshot == null) {
+                    return;
                 }
-            });
+                
+                String gameSnapshotPayload = objectMapper.writeValueAsString(gameSnapshot);
+                TextMessage gameStateMessage = new TextMessage(gameSnapshotPayload);
+                sessionRegistry.values().forEach(s -> {
+                    try {
+                        s.sendMessage(gameStateMessage);
+                    } catch (Exception e) {
+                        String errMsg = "sessionId: " + s.getId() + ", playerId: " + sessionIdMap.get(s.getId());
+                        logger.error("Error sending game state: {}", errMsg, e);
+                    }
+                });
+            } catch (Exception e) {
+                logger.error("Broadcast loop exception: ", e);
+            }
         }, 50, periodMs, TimeUnit.MILLISECONDS);
 	}
 
