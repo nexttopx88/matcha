@@ -9,10 +9,10 @@ import org.mike.matcha.game.Player.Position;
 class PlayerTest {
 
     @Test
-    void moveUpdatesPosition() {
+    void positionCanBeUpdated() {
         Player player = new Player("p1", new Position(10f, 20f));
 
-        player.move(3f, -5f);
+        player.setPosition(new Position(13f, 15f));
 
         assertEquals(13f, player.getPosition().x(), 0.0001f);
         assertEquals(15f, player.getPosition().y(), 0.0001f);

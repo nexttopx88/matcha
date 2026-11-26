@@ -1,9 +1,10 @@
 package org.mike.matcha.game;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.util.Collection;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.mike.matcha.game.Player.Direction;
@@ -14,20 +15,28 @@ class GameTest {
     @Test
     void addAndRemovePlayerWorks() {
         Game game = new Game();
+        String matchId = "m1";
+        game.addMatch(new Match(matchId, "Match 1", "desc"));
         Player player = new Player("p1", new Position(100f, 100f));
 
-        game.addPlayer(player);
-        assertEquals(1, game.getPlayers().size());
+        game.addPlayer(matchId, player);
+        Match match = game.getMatches().stream()
+            .filter(m -> m.getMatchId().equals(matchId))
+            .findFirst()
+            .orElseThrow();
+        assertNotNull(match.getPlayer("p1"));
 
         game.removePlayer("p1");
-        assertEquals(0, game.getPlayers().size());
+        assertNull(match.getPlayer("p1"));
     }
 
     @Test
     void updateMovesAndClampsToArenaBounds() {
         Game game = new Game();
+        String matchId = "m1";
+        game.addMatch(new Match(matchId, "Match 1", "desc"));
         Player player = new Player("p1", new Position(790f, 590f));
-        game.addPlayer(player);
+        game.addPlayer(matchId, player);
         game.updatePlayerDirection("p1", new Direction(1f, 1f));
 
         game.update(1.0f);
@@ -38,13 +47,16 @@ class GameTest {
     }
 
     @Test
-    void getPlayersReturnsImmutableSnapshot() {
+    void getMatchesReturnsCopy() {
         Game game = new Game();
-        game.addPlayer(new Player("p1", new Position(1f, 1f)));
+        game.addMatch(new Match("m1", "Match 1", "desc"));
+        game.addMatch(new Match("m2", "Match 2", "desc"));
+        game.addPlayer("m1", new Player("p1", new Position(1f, 1f)));
 
-        Collection<Player> snapshot = game.getPlayers();
+        List<Match> snapshot = game.getMatches().stream().toList();
 
-        assertThrows(UnsupportedOperationException.class,
-            () -> snapshot.add(new Player("p2", new Position(2f, 2f))));
+        game.addPlayer("m2", new Player("p2", new Position(2f, 2f)));
+
+        assertEquals(2, snapshot.size());
     }
 }

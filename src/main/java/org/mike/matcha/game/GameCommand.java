@@ -9,7 +9,14 @@ import org.mike.matcha.game.Player.Position;
 public interface GameCommand {
     public void execute(Game game);
 
-    public record JoinCommand(String playerId) implements GameCommand {
+    public record CreateMatchCommand(String matchId, String name, String desc) implements GameCommand {
+        @Override
+        public void execute(Game game) {
+            game.addMatch(new Match(matchId, name, desc));
+        }
+    }
+
+    public record JoinCommand(String matchId, String playerId) implements GameCommand {
         @Override
         public void execute(Game game) {
             Random r = ThreadLocalRandom.current();
@@ -19,7 +26,7 @@ public interface GameCommand {
             y = Math.clamp(y, 12, 600 - 12);
             Position pos = new Position(x, y);
             Player player = new Player(playerId, pos);
-            game.addPlayer(player);
+            game.addPlayer(matchId, player);
         }
     }
 

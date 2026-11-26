@@ -4,222 +4,591 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Matcha Arena</title>
+<title>Matcha</title>
 <style>
-    body {
-        margin: 0;
-        background: #101827;
-        color: #e2e8f0;
-        font-family: system-ui, sans-serif;
-        text-align: center;
-    }
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, sans-serif;
+  }
 
-    header { margin: 24px 0; }
-    h1 { margin-bottom: 8px; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #0b1020;
+    color: #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
 
-    #status { color: #94a3b8; }
+  main {
+    width: min(94vw, 900px);
+  }
 
-    canvas {
-        background: #172339;
-        border: 2px solid #475569;
-        border-radius: 8px;
-        max-width: 95vw;
-    }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
 
-    #info {
-        margin: 14px;
-        color: #94a3b8;
-        font-size: 14px;
-    }
+  h1 {
+    font-size: 24px;
+    margin: 0;
+  }
+
+  #status {
+    font-size: 13px;
+    color: #94a3b8;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #111827;
+    border: 1px solid #334155;
+    border-radius: 8px;
+  }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 12px;
+    font-size: 12px;
+    color: #94a3b8;
+  }
+
+  #diagnostics {
+    font-family: monospace;
+    text-align: right;
+    white-space: pre-line;
+  }
 </style>
 </head>
 <body>
+<main>
+  <header>
+    <h1>Matcha</h1>
+    <span id="status">Connecting...</span>
+  </header>
 
-<header>
-    <h1>Matcha Arena</h1>
-    <div id="status">Connecting...</div>
-</header>
+  <canvas id="game" width="800" height="600"></canvas>
 
-<canvas id="arena" width="800" height="600"></canvas>
-
-<div id="info">
-    Move with WASD or arrow keys.
-    Open another tab to join the arena.
-    <p id="playerCount">Players: 0</p>
-</div>
+  <footer>
+    <span>Move: WASD / Arrow Keys</span>
+    <span id="diagnostics"></span>
+  </footer>
+</main>
 
 <script>
-const canvas = document.getElementById("arena");
+"use strict";
+
+// ------------------------------------------------------------
+// Configuration
+// ------------------------------------------------------------
+
+const CONFIG = {
+  width: 800,
+  height: 600,
+
+  serverTickMs: 50,
+  inputIntervalMs: 50,
+
+  // Render two server ticks behind the newest estimated state.
+  interpolationDelayTicks: 2,
+
+  maxSnapshots: 32,
+  playerRadius: 12,
+
+  reconnectDelayMs: 1500
+};
+
+// ------------------------------------------------------------
+// Canvas
+// ------------------------------------------------------------
+
+const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-const status = document.getElementById("status");
-const playerCount = document.getElementById("playerCount");
 
-const protocol =
-    location.protocol === "https:" ? "wss:" : "ws:";
+const statusElement = document.getElementById("status");
+const diagnosticsElement =
+  document.getElementById("diagnostics");
 
-const socket = new WebSocket(
-    `${protocol}//${location.host}/ws`
-);
+// ------------------------------------------------------------
+// Connection state
+// ------------------------------------------------------------
 
+let socket = null;
 let playerId = null;
-let players = [];
-let tick = 0;
+let connected = false;
 
-const keys = new Set();
+let reconnectTimer = null;
+
+// ------------------------------------------------------------
+// Snapshot state
+// ------------------------------------------------------------
+
+// Each entry:
+// {
+//   tick: number,
+//   players: [...],
+//   receivedAt: performance.now()
+// }
+
+let snapshots = [];
+
+let latestTick = -1;
+let lastSnapshotAt = 0;
+
+let snapshotIntervals = [];
+
+// ------------------------------------------------------------
+// Rendering diagnostics
+// ------------------------------------------------------------
+
+let frames = 0;
+let fps = 0;
+let lastFpsUpdate = performance.now();
+
+// ------------------------------------------------------------
+// Keyboard input
+// ------------------------------------------------------------
+
+const pressedKeys = new Set();
 
 const movementKeys = new Set([
-    "KeyW", "KeyA", "KeyS", "KeyD",
-    "ArrowUp", "ArrowDown",
-    "ArrowLeft", "ArrowRight"
+  "w", "a", "s", "d",
+  "arrowup", "arrowdown",
+  "arrowleft", "arrowright"
 ]);
 
 window.addEventListener("keydown", event => {
-    if (movementKeys.has(event.code)) {
-        event.preventDefault();
-        keys.add(event.code);
-    }
+  const key = event.key.toLowerCase();
+
+  if (movementKeys.has(key)) {
+    event.preventDefault();
+    pressedKeys.add(key);
+  }
 });
 
 window.addEventListener("keyup", event => {
-    if (movementKeys.has(event.code)) {
-        event.preventDefault();
-        keys.delete(event.code);
-    }
+  const key = event.key.toLowerCase();
+
+  if (movementKeys.has(key)) {
+    event.preventDefault();
+    pressedKeys.delete(key);
+  }
 });
 
 window.addEventListener("blur", () => {
-    keys.clear();
+  pressedKeys.clear();
 });
 
-socket.onopen = () => {
-    status.textContent = "Connected";
-};
+function getInputDirection() {
+  let dx = 0;
+  let dy = 0;
 
-socket.onclose = () => {
-    status.textContent = "Disconnected";
-};
+  if (pressedKeys.has("a") ||
+      pressedKeys.has("arrowleft")) {
+    dx--;
+  }
 
-socket.onerror = () => {
-    status.textContent = "Connection error";
-};
+  if (pressedKeys.has("d") ||
+      pressedKeys.has("arrowright")) {
+    dx++;
+  }
 
-socket.onmessage = event => {
+  if (pressedKeys.has("w") ||
+      pressedKeys.has("arrowup")) {
+    dy--;
+  }
+
+  if (pressedKeys.has("s") ||
+      pressedKeys.has("arrowdown")) {
+    dy++;
+  }
+
+  // Normalize diagonal movement.
+  const magnitude = Math.hypot(dx, dy);
+
+  if (magnitude > 0) {
+    dx /= magnitude;
+    dy /= magnitude;
+  }
+
+  return { dx, dy };
+}
+
+// ------------------------------------------------------------
+// WebSocket
+// ------------------------------------------------------------
+
+function connect() {
+  if (socket &&
+      (socket.readyState === WebSocket.OPEN ||
+       socket.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
+
+  const protocol =
+    location.protocol === "https:" ? "wss:" : "ws:";
+
+  const url = `${protocol}//${location.host}/ws`;
+
+  statusElement.textContent = "Connecting...";
+
+  const ws = new WebSocket(url);
+  socket = ws;
+
+  ws.addEventListener("open", () => {
+    if (socket !== ws) return;
+
+    connected = true;
+    statusElement.textContent = "Connected";
+  });
+
+  ws.addEventListener("message", event => {
+    if (socket !== ws) return;
+
     let message;
 
     try {
-        message = JSON.parse(event.data);
-    } catch {
-        console.warn("Non-JSON message:", event.data);
-        return;
+      message = JSON.parse(event.data);
+    } catch (error) {
+      console.warn("Invalid server message", error);
+      return;
     }
 
     switch (message.type) {
-        case "welcome":
-            playerId = message.playerId;
-            break;
+      case "welcome":
+        playerId = message.playerId;
+        break;
 
-        case "state":
-            players = message.players;
-            tick = message.tick;
-            playerCount.textContent =
-                `Players: ${players.length}`;
-            break;
+      case "state":
+        receiveSnapshot(message);
+        break;
 
-        default:
-            console.warn("Unknown message:", message);
+      default:
+        console.debug("Unknown message", message);
     }
-};
+  });
 
-function sendInput() {
-    if (socket.readyState !== WebSocket.OPEN) {
-        return;
+  ws.addEventListener("close", () => {
+    if (socket !== ws) return;
+
+    connected = false;
+    playerId = null;
+
+    snapshots = [];
+    latestTick = -1;
+    lastSnapshotAt = 0;
+    snapshotIntervals = [];
+
+    statusElement.textContent = "Disconnected";
+
+    socket = null;
+
+    if (reconnectTimer === null) {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, CONFIG.reconnectDelayMs);
     }
+  });
 
-    let dx = 0;
-    let dy = 0;
-
-    if (keys.has("KeyW") || keys.has("ArrowUp"))
-        dy -= 1;
-
-    if (keys.has("KeyS") || keys.has("ArrowDown"))
-        dy += 1;
-
-    if (keys.has("KeyA") || keys.has("ArrowLeft"))
-        dx -= 1;
-
-    if (keys.has("KeyD") || keys.has("ArrowRight"))
-        dx += 1;
-
-    socket.send(JSON.stringify({
-        type: "input",
-        dx,
-        dy
-    }));
+  ws.addEventListener("error", error => {
+    console.warn("WebSocket error", error);
+  });
 }
 
-// Send input at 20 Hz.
-setInterval(sendInput, 50);
+// ------------------------------------------------------------
+// Input transmission
+// ------------------------------------------------------------
+
+function sendInput() {
+  if (!connected ||
+      !socket ||
+      socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+
+  const direction = getInputDirection();
+
+  socket.send(JSON.stringify({
+    type: "input",
+    dx: direction.dx,
+    dy: direction.dy
+  }));
+}
+
+setInterval(sendInput, CONFIG.inputIntervalMs);
+
+// ------------------------------------------------------------
+// Snapshot buffering
+// ------------------------------------------------------------
+
+function receiveSnapshot(message) {
+  if (!Number.isSafeInteger(message.tick) ||
+      message.tick < 0 ||
+      !Array.isArray(message.players)) {
+    return;
+  }
+
+  // Reject duplicate or older snapshots.
+  if (message.tick <= latestTick) {
+    return;
+  }
+
+  const validPlayers = message.players.every(player =>
+    typeof player.playerId === "string" &&
+    Number.isFinite(player.x) &&
+    Number.isFinite(player.y)
+  );
+
+  if (!validPlayers) return;
+
+  const now = performance.now();
+
+  if (lastSnapshotAt > 0) {
+    const interval = now - lastSnapshotAt;
+
+    snapshotIntervals.push(interval);
+
+    if (snapshotIntervals.length > 30) {
+      snapshotIntervals.shift();
+    }
+  }
+
+  lastSnapshotAt = now;
+  latestTick = message.tick;
+
+  snapshots.push({
+    tick: message.tick,
+    players: message.players,
+    receivedAt: now
+  });
+
+  if (snapshots.length > CONFIG.maxSnapshots) {
+    snapshots.shift();
+  }
+}
+
+// ------------------------------------------------------------
+// Interpolation
+// ------------------------------------------------------------
+
+function lerp(a, b, alpha) {
+  return a + (b - a) * alpha;
+}
+
+function interpolatePlayers(before, after, alpha) {
+  const previousPlayers = new Map(
+    before.players.map(player => [
+      player.playerId,
+      player
+    ])
+  );
+
+  return after.players.map(player => {
+    const previous = previousPlayers.get(player.playerId);
+
+    // New players appear at their authoritative position.
+    if (!previous) {
+      return player;
+    }
+
+    return {
+      playerId: player.playerId,
+      x: lerp(previous.x, player.x, alpha),
+      y: lerp(previous.y, player.y, alpha)
+    };
+  });
+}
+
+function getRenderState(now) {
+  if (snapshots.length === 0) {
+    return [];
+  }
+
+  const newest = snapshots[snapshots.length - 1];
+
+  // Estimate the current server tick from the latest
+  // received snapshot and elapsed local time.
+  //
+  // This is an approximation, not synchronized clock time.
+
+  const elapsedTicks =
+    (now - newest.receivedAt) /
+    CONFIG.serverTickMs;
+
+  const estimatedServerTick =
+    newest.tick + elapsedTicks;
+
+  const targetTick =
+    estimatedServerTick -
+    CONFIG.interpolationDelayTicks;
+
+  const oldest = snapshots[0];
+
+  if (targetTick <= oldest.tick) {
+    return oldest.players;
+  }
+
+  // Do not extrapolate beyond the newest state.
+  if (targetTick >= newest.tick) {
+    return newest.players;
+  }
+
+  // Find two snapshots surrounding the target tick.
+  for (let i = 1; i < snapshots.length; i++) {
+    const before = snapshots[i - 1];
+    const after = snapshots[i];
+
+    if (targetTick <= after.tick) {
+      const tickSpan = after.tick - before.tick;
+
+      const alpha =
+        (targetTick - before.tick) / tickSpan;
+
+      return interpolatePlayers(
+        before,
+        after,
+        Math.max(0, Math.min(1, alpha))
+      );
+    }
+  }
+
+  return newest.players;
+}
+
+// ------------------------------------------------------------
+// Drawing
+// ------------------------------------------------------------
 
 function drawGrid() {
-    ctx.strokeStyle = "#26354c";
-    ctx.lineWidth = 1;
+  ctx.strokeStyle = "#1e293b";
+  ctx.lineWidth = 1;
 
-    for (let x = 0; x <= canvas.width; x += 40) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
-    }
+  const gridSize = 40;
 
-    for (let y = 0; y <= canvas.height; y += 40) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-        ctx.stroke();
-    }
+  ctx.beginPath();
+
+  for (let x = 0; x <= CONFIG.width; x += gridSize) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, CONFIG.height);
+  }
+
+  for (let y = 0; y <= CONFIG.height; y += gridSize) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(CONFIG.width, y);
+  }
+
+  ctx.stroke();
 }
 
 function drawPlayer(player) {
-    const local = player.playerId === playerId;
-    const radius = 12;
+  const isLocal = player.playerId === playerId;
 
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = local ? "#38bdf8" : "#fb923c";
-    ctx.fill();
+  ctx.beginPath();
 
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.lineWidth = local ? 2 : 1;
-    ctx.stroke();
+  ctx.arc(
+    player.x,
+    player.y,
+    CONFIG.playerRadius,
+    0,
+    Math.PI * 2
+  );
 
+  ctx.fillStyle = isLocal ? "#22d3ee" : "#fb923c";
+  ctx.fill();
+
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = isLocal ? "#a5f3fc" : "#fed7aa";
+  ctx.stroke();
+
+  if (isLocal) {
+    ctx.fillStyle = "#e2e8f0";
     ctx.font = "12px system-ui";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#e2e8f0";
+
     ctx.fillText(
-        local ? "You" : player.playerId.slice(0, 6),
-        player.x,
-        player.y - 20
+      "YOU",
+      player.x,
+      player.y - 20
     );
+  }
 }
 
-function render() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+function draw(now) {
+  ctx.clearRect(
+    0,
+    0,
+    CONFIG.width,
+    CONFIG.height
+  );
 
-    drawGrid();
+  drawGrid();
 
-    for (const player of players) {
-        drawPlayer(player);
-    }
+  const players = getRenderState(now);
 
-    ctx.font = "12px monospace";
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#94a3b8";
-    ctx.fillText(`Tick: ${tick}`, 12, 20);
-
-    requestAnimationFrame(render);
+  for (const player of players) {
+    drawPlayer(player);
+  }
 }
 
+// ------------------------------------------------------------
+// Diagnostics
+// ------------------------------------------------------------
+
+function updateDiagnostics(now) {
+  frames++;
+
+  if (now - lastFpsUpdate >= 1000) {
+    fps = frames * 1000 / (now - lastFpsUpdate);
+
+    frames = 0;
+    lastFpsUpdate = now;
+  }
+
+  let snapshotHz = 0;
+
+  if (snapshotIntervals.length > 0) {
+    const total = snapshotIntervals.reduce(
+      (sum, value) => sum + value,
+      0
+    );
+
+    snapshotHz =
+      1000 / (total / snapshotIntervals.length);
+  }
+
+  diagnosticsElement.textContent =
+    `FPS: ${fps.toFixed(0)} | ` +
+    `Snapshots: ${snapshotHz.toFixed(1)} Hz | ` +
+    `Tick: ${Math.max(0, latestTick)} | ` +
+    `Buffer: ${snapshots.length}`;
+}
+
+// ------------------------------------------------------------
+// Render loop
+// ------------------------------------------------------------
+
+function render(now) {
+  draw(now);
+  updateDiagnostics(now);
+
+  requestAnimationFrame(render);
+}
+
+// ------------------------------------------------------------
+// Startup
+// ------------------------------------------------------------
+
+connect();
 requestAnimationFrame(render);
+
 </script>
 </body>
 </html>

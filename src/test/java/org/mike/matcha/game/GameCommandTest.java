@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.mike.matcha.game.GameCommand.CreateMatchCommand;
 import org.mike.matcha.game.GameCommand.JoinCommand;
 import org.mike.matcha.game.GameCommand.LeaveCommand;
 import org.mike.matcha.game.GameCommand.MoveCommand;
@@ -15,10 +16,14 @@ class GameCommandTest {
     @Test
     void joinCommandAddsPlayer() {
         Game game = new Game();
+        String matchId = "m1";
+        new CreateMatchCommand(matchId, "Match 1", "desc").execute(game);
 
-        new JoinCommand("p1").execute(game);
+        new JoinCommand(matchId, "p1").execute(game);
 
-        Player player = game.getPlayers().stream()
+        Player player = game.getMatches().stream()
+            .filter(m -> m.getMatchId().equals(matchId))
+            .flatMap(m -> m.getPlayers().stream())
             .filter(p -> p.getPlayerId().equals("p1"))
             .findFirst()
             .orElse(null);
@@ -31,11 +36,15 @@ class GameCommandTest {
     @Test
     void moveCommandUpdatesDirection() {
         Game game = new Game();
-        new JoinCommand("p1").execute(game);
+        String matchId = "m1";
+        new CreateMatchCommand(matchId, "Match 1", "desc").execute(game);
+        new JoinCommand(matchId, "p1").execute(game);
 
         new MoveCommand("p1", new Direction(-1f, 0.25f)).execute(game);
 
-        Player player = game.getPlayers().stream()
+        Player player = game.getMatches().stream()
+            .filter(m -> m.getMatchId().equals(matchId))
+            .flatMap(m -> m.getPlayers().stream())
             .filter(p -> p.getPlayerId().equals("p1"))
             .findFirst()
             .orElseThrow();
@@ -46,10 +55,15 @@ class GameCommandTest {
     @Test
     void leaveCommandRemovesPlayer() {
         Game game = new Game();
-        new JoinCommand("p1").execute(game);
+        String matchId = "m1";
+        new CreateMatchCommand(matchId, "Match 1", "desc").execute(game);
+        new JoinCommand(matchId, "p1").execute(game);
 
         new LeaveCommand("p1").execute(game);
 
-        assertTrue(game.getPlayers().stream().noneMatch(p -> p.getPlayerId().equals("p1")));
+        assertTrue(game.getMatches().stream()
+            .filter(m -> m.getMatchId().equals(matchId))
+            .flatMap(m -> m.getPlayers().stream())
+            .noneMatch(p -> p.getPlayerId().equals("p1")));
     }
 }

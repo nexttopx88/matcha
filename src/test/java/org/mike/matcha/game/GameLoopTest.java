@@ -3,39 +3,51 @@ package org.mike.matcha.game;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
+import org.mike.matcha.game.GameCommand.CreateMatchCommand;
 import org.mike.matcha.game.GameCommand.JoinCommand;
-import org.mike.matcha.protocol.GameSnapshot;
+import org.mike.matcha.protocol.MatchSnapshot;
 
 class GameLoopTest {
 
     @Test
-    void startPublishesSnapshotsAndAppliesCommands() throws Exception {
+    void startPublishesMatchSnapshotsAndAppliesCommands() throws Exception {
         GameLoop gameLoop = new GameLoop(new Game());
+        String matchId = "m1";
+        String playerId = "p1";
         try {
             gameLoop.start();
-            gameLoop.addCommand(new JoinCommand("p1"));
+            gameLoop.addCommand(new CreateMatchCommand(matchId, "Match 1", "desc"));
+            gameLoop.addCommand(new JoinCommand(matchId, playerId));
 
-            GameSnapshot snapshot = waitForSnapshotWithPlayer(gameLoop, "p1", 2000);
+            MatchSnapshot snapshot = waitForSnapshotWithPlayer(gameLoop, matchId, playerId, 2000);
 
             assertNotNull(snapshot);
             assertTrue(snapshot.tick() > 0);
-            assertTrue(snapshot.players().stream().anyMatch(p -> p.playerId().equals("p1")));
+            assertTrue(snapshot.playerDos().stream().anyMatch(p -> p.playerId().equals(playerId)));
         } finally {
             gameLoop.stop();
         }
     }
 
-    private GameSnapshot waitForSnapshotWithPlayer(GameLoop gameLoop, String playerId, long timeoutMs)
+    private MatchSnapshot waitForSnapshotWithPlayer(
+            GameLoop gameLoop,
+            String matchId,
+            String playerId,
+            long timeoutMs)
             throws InterruptedException {
         long start = System.currentTimeMillis();
         while (System.currentTimeMillis() - start < timeoutMs) {
-            GameSnapshot snapshot = gameLoop.getGameSnapshot();
-            if (snapshot != null && snapshot.players().stream().anyMatch(p -> p.playerId().equals(playerId))) {
+            Map<String, MatchSnapshot> snapshots = gameLoop.getMatchSnapshots();
+            MatchSnapshot snapshot = snapshots == null ? null : snapshots.get(matchId);
+            if (snapshot != null && snapshot.playerDos().stream().anyMatch(p -> p.playerId().equals(playerId))) {
                 return snapshot;
             }
             Thread.sleep(25);
         }
-        return gameLoop.getGameSnapshot();
+        Map<String, MatchSnapshot> snapshots = gameLoop.getMatchSnapshots();
+        return snapshots == null ? null : snapshots.get(matchId);
     }
 }

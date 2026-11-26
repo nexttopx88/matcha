@@ -1,13 +1,17 @@
 package org.mike.matcha.game;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import org.mike.matcha.protocol.GameSnapshot;
+import org.mike.matcha.protocol.MatchSnapshot;
 import org.mike.matcha.protocol.PlayerDo;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +27,7 @@ public class GameLoop {
     private final Game game;
     private final long periodMs = 50;
 
-    private volatile GameSnapshot gameSnapshot;
+    private Map<String, MatchSnapshot> matchSnapshots;
     private long tick = 0;
     private long lastTimeNanos;
 
@@ -47,7 +51,7 @@ public class GameLoop {
                 dt /= 1_000_000_000;
                 game.update(dt);
                 tick++;
-                publishSnapshot();
+                publishMatchSnapshots();
             } catch (Exception e) {
                 logger.error("Game loop exception: ", e);
             }
@@ -58,18 +62,23 @@ public class GameLoop {
         commandQueue.add(command);
     }
 
-    private void publishSnapshot() {
-        List<PlayerDo> playerDos = game.getPlayers().stream()
-            .map(p -> new PlayerDo(
-                p.getPlayerId(),
-                p.getPosition().x(),
-                p.getPosition().y()
-            )).toList();
-        this.gameSnapshot = new GameSnapshot("state", tick, playerDos);
+    private void publishMatchSnapshots() {
+        this.matchSnapshots = new HashMap<String, MatchSnapshot>();
+        for (Match match : game.getMatches()) {
+            List<PlayerDo> playerDos = new ArrayList<PlayerDo>();
+            for (Player p : match.getPlayers()) {
+                playerDos.add(new PlayerDo(p.getPlayerId(), p.getPosition().x(), p.getPosition().y()));
+            }
+            matchSnapshots.put(match.getMatchId(), new MatchSnapshot("state", tick, match.getMatchId(), playerDos));
+        }
     }
 
-    public GameSnapshot getGameSnapshot() {
-        return gameSnapshot;
+    public Map<String, MatchSnapshot> getMatchSnapshots() {
+        return this.matchSnapshots;
+    }
+
+    public Collection<Match> getMatches() {
+        return game.getMatches();
     }
 
     public void stop() {

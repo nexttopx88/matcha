@@ -1,20 +1,33 @@
 package org.mike.matcha.network;
 
+import java.io.IOException;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
+import org.mike.matcha.game.GameCommand.CreateMatchCommand;
 import org.mike.matcha.game.GameCommand.JoinCommand;
 import org.mike.matcha.game.GameCommand.LeaveCommand;
 import org.mike.matcha.game.GameCommand.MoveCommand;
 import org.mike.matcha.game.GameLoop;
+import org.mike.matcha.game.Match;
 import org.mike.matcha.game.Player.Direction;
-import org.mike.matcha.protocol.GameSnapshot;
-import org.mike.matcha.protocol.JoinMessage;
+import org.mike.matcha.protocol.ClientMessage;
+import org.mike.matcha.protocol.ConnectMessage;
+import org.mike.matcha.protocol.CreateMatchRequest;
+import org.mike.matcha.protocol.CreateMatchResponse;
+import org.mike.matcha.protocol.GetMatchesRequest;
+import org.mike.matcha.protocol.GetMatchesResponse;
+import org.mike.matcha.protocol.JoinMatchRequest;
+import org.mike.matcha.protocol.JoinMatchResponse;
+import org.mike.matcha.protocol.MatchListItem;
+import org.mike.matcha.protocol.MatchSnapshot;
 import org.mike.matcha.protocol.MoveMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,22 +65,20 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionEstablished(WebSocketSession session)
             throws Exception {
         WebSocketSession safe = new ConcurrentWebSocketSessionDecorator(session, 10_000, 512 * 1024);
-
         String playerId = UUID.randomUUID().toString();
         sessionIdMap.put(safe.getId(), playerId);
-        gameLoop.addCommand(new JoinCommand(playerId));
-
         sessionRegistry.put(safe.getId(), safe);
 
         logger.info("Connected: {}", safe.getId());
-        JoinMessage joinMessage = new JoinMessage("welcome", playerId);
-        safe.sendMessage(new TextMessage(objectMapper.writeValueAsString(joinMessage)));
+        ConnectMessage connectMessage = new ConnectMessage("welcome", playerId);
+        safe.sendMessage(new TextMessage(objectMapper.writeValueAsString(connectMessage)));
     }
 
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message)
             throws Exception {
-        if (!sessionRegistry.containsKey(session.getId())) {
+        WebSocketSession safe = sessionRegistry.get(session.getId());
+        if (safe == null) {
             logger.error("Command sent to disconnected session: " + session.getId());
             return;
         }
@@ -78,9 +89,73 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             return;
         }
 
+
+        ClientMessage msg = objectMapper.readValue(message.getPayload(), ClientMessage.class);
+
+        switch(msg) {
+            // leave match
+            case CreateMatchRequest c -> handleCreateMatch(safe, c);
+            case GetMatchesRequest g -> handleGetMatches(safe, g);
+            case JoinMatchRequest j -> handleJoinMatch(safe, playerId, j);
+            case MoveMessage m -> handleMove(safe, playerId, m);
+            default -> throw new IllegalArgumentException("Invalid command type: "+msg);
+        }
+    }
+
+    private void handleCreateMatch(WebSocketSession session, CreateMatchRequest createMatchRequest) {
         try {
-            MoveMessage moveMessage = objectMapper.readValue(
-                message.getPayload(), MoveMessage.class);
+            if (!createMatchRequest.type().equals("create_match")) {
+                logger.error("Invalid create match request type: "+createMatchRequest.type());
+                return;
+            }
+
+            String matchId = UUID.randomUUID().toString();
+            gameLoop.addCommand(new CreateMatchCommand(matchId, createMatchRequest.name(), createMatchRequest.desc()));
+            logger.info("Created match: session: {}, match{}", session.getId(), matchId);
+            CreateMatchResponse createMatchResponse = new CreateMatchResponse("create_match", matchId);
+            session.sendMessage(new TextMessage(objectMapper.writeValueAsString(createMatchResponse)));
+        } catch (JacksonException | IOException ex) {
+            logger.warn("Create match operation failed: {}", ex.getMessage(), ex);
+        }
+    }
+
+    private void handleGetMatches(WebSocketSession session, GetMatchesRequest getMatchesRequest) {
+        try {
+            if (!getMatchesRequest.type().equals("get_match")) {
+                logger.error("Invalid get match request type: "+getMatchesRequest.type());
+                return;
+            }
+
+            Collection<Match> matches = gameLoop.getMatches();
+            List<MatchListItem> matchListItems = matches.stream().map(
+                match -> new MatchListItem(match.getMatchId(), match.getName(), match.getDesc())
+            ).toList();
+            logger.info("Retrieved matches: session: {}", session.getId());
+            GetMatchesResponse getMatchesResponse = new GetMatchesResponse("get_match", matchListItems);
+            session.sendMessage(new TextMessage(objectMapper.writeValueAsString(getMatchesResponse)));
+        } catch (JacksonException | IOException ex) {
+            logger.warn("Get matches operation failed: {}", ex.getMessage(), ex);
+        }
+    }
+
+    private void handleJoinMatch(WebSocketSession session, String playerId, JoinMatchRequest joinRequest) {
+        try {
+            if (!joinRequest.type().equals("join_match")) {
+                logger.error("Invalid join request type: "+joinRequest.type());
+                return;
+            }
+            
+            gameLoop.addCommand(new JoinCommand(joinRequest.matchId(), playerId));
+            logger.info("Joined: session: {}, match{}", session.getId(), joinRequest.matchId());
+            JoinMatchResponse joinResponse = new JoinMatchResponse("join_match", joinRequest.matchId(), playerId);
+            session.sendMessage(new TextMessage(objectMapper.writeValueAsString(joinResponse)));
+        } catch (JacksonException | IOException ex) {
+            logger.warn("Join operation failed: {}", ex.getMessage(), ex);
+        }
+    }
+
+    private void handleMove(WebSocketSession session, String playerId, MoveMessage moveMessage) {
+        try {
             if (!moveMessage.type().equals("input")) {
                 logger.error("Invalid move message type: "+moveMessage.type());
                 return;
@@ -97,10 +172,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             
             gameLoop.addCommand(new MoveCommand(playerId, new Direction(dx, dy)));
 
-            logger.debug("Received: {}", message.getPayload());
+            logger.debug("Received: {}", moveMessage);
         } catch (JacksonException ex) {
             logger.warn("Move message parse error: {}", ex.getMessage(), ex);
-            session.sendMessage(new TextMessage("Error: invalid message format"));
         }
     }
 
@@ -133,16 +207,19 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         int periodMs = 50;
         broadcastScheduler.scheduleAtFixedRate(() -> {
             try {
-                GameSnapshot gameSnapshot = gameLoop.getGameSnapshot();
-                if (gameSnapshot == null) {
-                    return;
-                }
-                
-                String gameSnapshotPayload = objectMapper.writeValueAsString(gameSnapshot);
-                TextMessage gameStateMessage = new TextMessage(gameSnapshotPayload);
+                Map<String, MatchSnapshot> matchSnapshots = gameLoop.getMatchSnapshots();
+                Map<String, String> playerToMatch = matchSnapshots.entrySet().stream()
+                    .flatMap(e -> e.getValue().playerDos().stream()
+                        .map(v -> Map.entry(v.playerId(), e.getKey())))
+                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
                 sessionRegistry.values().forEach(s -> {
+                    String playerId = sessionIdMap.get(s.getId());
+                    String matchId = playerToMatch.get(playerId);
+                    MatchSnapshot matchSnapshot = matchSnapshots.get(matchId);
+                    String matchSnapshotPayload = objectMapper.writeValueAsString(matchSnapshot);
+                    TextMessage matchSnapshotMessage = new TextMessage(matchSnapshotPayload);
                     try {
-                        s.sendMessage(gameStateMessage);
+                        s.sendMessage(matchSnapshotMessage);
                     } catch (Exception e) {
                         String errMsg = "sessionId: " + s.getId() + ", playerId: " + sessionIdMap.get(s.getId());
                         logger.error("Error sending game state: {}", errMsg, e);

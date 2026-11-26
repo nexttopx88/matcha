@@ -16,23 +16,40 @@ public class Game {
     private static final Logger logger = LoggerFactory.getLogger(Game.class);
 
     private final Map<String, Player> players = new HashMap<>();
+    private final Map<String, Match> matches = new HashMap<>();
+    private final Map<String, String> playerToMatch = new HashMap<>();
     private final int arenaWidth = 800;
     private final int arenaHeight = 600;
     private final int avatarRadius = 12; 
     private final float speed = 200.0f;
 
-    public void addPlayer(Player player) {
+    public synchronized void addPlayer(String matchId, Player player) {
         players.put(player.getPlayerId(), player);
+        Match match = matches.get(matchId);
+        if (match == null) {
+            logger.error("Match not found: {}", matchId);
+            return;
+        }
+
+        match.addPlayer(player);
+        playerToMatch.put(player.getPlayerId(), matchId);
     }
 
-    public void removePlayer(String playerId) {
+    public synchronized void removePlayer(String playerId) {
         players.remove(playerId);
+        String matchId = playerToMatch.get(playerId);
+        if (matchId != null) {
+            matches.get(matchId).removePlayer(playerId);
+        }
+        
+        playerToMatch.remove(playerId);
     }
 
     public void updatePlayerDirection(String playerId, Direction direction) {
         Player p = players.get(playerId);
         if (p == null) {
             logger.debug("Stale move command for playerId: "+playerId);
+            return;
         }
 
         p.setDirection(direction);
@@ -57,7 +74,11 @@ public class Game {
         }
     }
 
-    public Collection<Player> getPlayers() {
-        return List.copyOf(players.values());
-    }    
+    public void addMatch(Match match) {
+        matches.put(match.getMatchId(), match);
+    }
+
+    public Collection<Match> getMatches() {
+        return List.copyOf(matches.values());
+    }
 }
