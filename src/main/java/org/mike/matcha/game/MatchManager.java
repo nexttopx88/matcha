@@ -12,8 +12,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
-public class Game {
-    private static final Logger logger = LoggerFactory.getLogger(Game.class);
+public class MatchManager {
+    private static final Logger logger = LoggerFactory.getLogger(MatchManager.class);
 
     private final Map<String, Player> players = new HashMap<>();
     private final Map<String, Match> matches = new HashMap<>();

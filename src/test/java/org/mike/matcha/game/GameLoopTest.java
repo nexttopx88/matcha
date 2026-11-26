@@ -14,7 +14,7 @@ class GameLoopTest {
 
     @Test
     void startPublishesMatchSnapshotsAndAppliesCommands() throws Exception {
-        GameLoop gameLoop = new GameLoop(new Game());
+        GameLoop gameLoop = new GameLoop(new MatchManager());
         String matchId = "m1";
         String playerId = "p1";
         try {

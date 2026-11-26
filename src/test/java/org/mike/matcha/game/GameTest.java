@@ -14,7 +14,7 @@ class GameTest {
 
     @Test
     void addAndRemovePlayerWorks() {
-        Game game = new Game();
+        MatchManager game = new MatchManager();
         String matchId = "m1";
         game.addMatch(new Match(matchId, "Match 1", "desc"));
         Player player = new Player("p1", new Position(100f, 100f));
@@ -32,7 +32,7 @@ class GameTest {
 
     @Test
     void updateMovesAndClampsToArenaBounds() {
-        Game game = new Game();
+        MatchManager game = new MatchManager();
         String matchId = "m1";
         game.addMatch(new Match(matchId, "Match 1", "desc"));
         Player player = new Player("p1", new Position(790f, 590f));
@@ -48,7 +48,7 @@ class GameTest {
 
     @Test
     void getMatchesReturnsCopy() {
-        Game game = new Game();
+        MatchManager game = new MatchManager();
         game.addMatch(new Match("m1", "Match 1", "desc"));
         game.addMatch(new Match("m2", "Match 2", "desc"));
         game.addPlayer("m1", new Player("p1", new Position(1f, 1f)));

@@ -15,7 +15,7 @@ class GameCommandTest {
 
     @Test
     void joinCommandAddsPlayer() {
-        Game game = new Game();
+        MatchManager game = new MatchManager();
         String matchId = "m1";
         new CreateMatchCommand(matchId, "Match 1", "desc").execute(game);
 
@@ -35,7 +35,7 @@ class GameCommandTest {
 
     @Test
     void moveCommandUpdatesDirection() {
-        Game game = new Game();
+        MatchManager game = new MatchManager();
         String matchId = "m1";
         new CreateMatchCommand(matchId, "Match 1", "desc").execute(game);
         new JoinCommand(matchId, "p1").execute(game);
@@ -54,7 +54,7 @@ class GameCommandTest {
 
     @Test
     void leaveCommandRemovesPlayer() {
-        Game game = new Game();
+        MatchManager game = new MatchManager();
         String matchId = "m1";
         new CreateMatchCommand(matchId, "Match 1", "desc").execute(game);
         new JoinCommand(matchId, "p1").execute(game);

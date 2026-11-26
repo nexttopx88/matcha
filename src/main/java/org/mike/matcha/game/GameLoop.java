@@ -24,14 +24,14 @@ public class GameLoop {
     private final ScheduledExecutorService scheduler =
         Executors.newSingleThreadScheduledExecutor();
     private final Queue<GameCommand> commandQueue = new LinkedBlockingQueue<>();
-    private final Game game;
+    private final MatchManager game;
     private final long periodMs = 50;
 
     private Map<String, MatchSnapshot> matchSnapshots;
     private long tick = 0;
     private long lastTimeNanos;
 
-    public GameLoop(Game game) {
+    public GameLoop(MatchManager game) {
         this.game = game;
     }
 
