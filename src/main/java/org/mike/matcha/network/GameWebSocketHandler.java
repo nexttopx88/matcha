@@ -104,7 +104,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private void handleCreateMatch(WebSocketSession session, CreateMatchRequest createMatchRequest) {
         try {
-            if (!createMatchRequest.type().equals("create_match")) {
+            if (!"create_match".equals(createMatchRequest.type())) {
                 logger.error("Invalid create match request type: "+createMatchRequest.type());
                 return;
             }
@@ -121,7 +121,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private void handleGetMatches(WebSocketSession session, GetMatchesRequest getMatchesRequest) {
         try {
-            if (!getMatchesRequest.type().equals("get_match")) {
+            if (!"get_matches".equals(getMatchesRequest.type())) {
                 logger.error("Invalid get match request type: "+getMatchesRequest.type());
                 return;
             }
@@ -131,7 +131,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 match -> new MatchListItem(match.getMatchId(), match.getName(), match.getDesc())
             ).toList();
             logger.info("Retrieved matches: session: {}", session.getId());
-            GetMatchesResponse getMatchesResponse = new GetMatchesResponse("get_match", matchListItems);
+            GetMatchesResponse getMatchesResponse = new GetMatchesResponse("get_matches", matchListItems);
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(getMatchesResponse)));
         } catch (JacksonException | IOException ex) {
             logger.warn("Get matches operation failed: {}", ex.getMessage(), ex);
@@ -140,7 +140,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private void handleJoinMatch(WebSocketSession session, String playerId, JoinMatchRequest joinRequest) {
         try {
-            if (!joinRequest.type().equals("join_match")) {
+            if (!"join_match".equals(joinRequest.type())) {
                 logger.error("Invalid join request type: "+joinRequest.type());
                 return;
             }
@@ -156,7 +156,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private void handleMove(WebSocketSession session, String playerId, MoveMessage moveMessage) {
         try {
-            if (!moveMessage.type().equals("input")) {
+            if (!"input".equals(moveMessage.type())) {
                 logger.error("Invalid move message type: "+moveMessage.type());
                 return;
             }
@@ -215,6 +215,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 sessionRegistry.values().forEach(s -> {
                     String playerId = sessionIdMap.get(s.getId());
                     String matchId = playerToMatch.get(playerId);
+                    if (matchId == null) {
+                        logger.debug("No match found for playerId {}", playerId);
+                        return;
+                    }
+                    
                     MatchSnapshot matchSnapshot = matchSnapshots.get(matchId);
                     String matchSnapshotPayload = objectMapper.writeValueAsString(matchSnapshot);
                     TextMessage matchSnapshotMessage = new TextMessage(matchSnapshotPayload);

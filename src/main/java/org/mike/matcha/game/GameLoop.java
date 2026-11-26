@@ -24,15 +24,15 @@ public class GameLoop {
     private final ScheduledExecutorService scheduler =
         Executors.newSingleThreadScheduledExecutor();
     private final Queue<GameCommand> commandQueue = new LinkedBlockingQueue<>();
-    private final MatchManager game;
+    private final MatchManager matchManager;
     private final long periodMs = 50;
 
-    private Map<String, MatchSnapshot> matchSnapshots;
+    private volatile Map<String, MatchSnapshot> matchSnapshots;
     private long tick = 0;
     private long lastTimeNanos;
 
-    public GameLoop(MatchManager game) {
-        this.game = game;
+    public GameLoop(MatchManager matchManager) {
+        this.matchManager = matchManager;
     }
 
     public void start() {
@@ -42,14 +42,14 @@ public class GameLoop {
                 int n = commandQueue.size();
                 for (int i = 0; i < n; i++) {
                     GameCommand c = commandQueue.remove();
-                    c.execute(game);
+                    c.execute(matchManager);
                 }
 
                 long currTimeNanos = System.nanoTime();
                 float dt = currTimeNanos - lastTimeNanos;
                 lastTimeNanos = currTimeNanos;
                 dt /= 1_000_000_000;
-                game.update(dt);
+                matchManager.update(dt);
                 tick++;
                 publishMatchSnapshots();
             } catch (Exception e) {
@@ -63,14 +63,16 @@ public class GameLoop {
     }
 
     private void publishMatchSnapshots() {
-        this.matchSnapshots = new HashMap<String, MatchSnapshot>();
-        for (Match match : game.getMatches()) {
+        Map<String, MatchSnapshot> matchSnapshots = new HashMap<String, MatchSnapshot>();
+        for (Match match : matchManager.getMatches()) {
             List<PlayerDo> playerDos = new ArrayList<PlayerDo>();
             for (Player p : match.getPlayers()) {
                 playerDos.add(new PlayerDo(p.getPlayerId(), p.getPosition().x(), p.getPosition().y()));
             }
             matchSnapshots.put(match.getMatchId(), new MatchSnapshot("state", tick, match.getMatchId(), playerDos));
         }
+
+        this.matchSnapshots = matchSnapshots;
     }
 
     public Map<String, MatchSnapshot> getMatchSnapshots() {
@@ -78,7 +80,7 @@ public class GameLoop {
     }
 
     public Collection<Match> getMatches() {
-        return game.getMatches();
+        return matchManager.getMatches();
     }
 
     public void stop() {
