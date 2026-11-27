@@ -29,7 +29,7 @@ public class Match {
 
     private long lastTimeNanos;
     private long tick = 0;
-    private MatchSnapshot matchSnapshot;
+    private volatile MatchSnapshot matchSnapshot;
 
     public Match(String matchId, String name, String desc) {
         this.matchId = matchId;

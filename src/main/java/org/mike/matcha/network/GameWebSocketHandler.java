@@ -2,6 +2,7 @@ package org.mike.matcha.network;
 
 import java.io.IOException;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -212,7 +213,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 Map<String, String> playerToMatch = matchSnapshots.entrySet().stream()
                     .flatMap(e -> e.getValue().playerDos().stream()
                         .map(v -> Map.entry(v.playerId(), e.getKey())))
-                    .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+                    .collect(Collectors.toMap(e -> e.getKey(), e -> e.getValue()));
+                Map<String, TextMessage> matchIdToMessage = new HashMap<>();
                 sessionRegistry.values().forEach(s -> {
                     String playerId = sessionIdMap.get(s.getId());
                     String matchId = playerToMatch.get(playerId);
@@ -221,10 +223,21 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                         logger.info("No match found for playerId {}", playerId);
                         return;
                     }
-                    
-                    MatchSnapshot matchSnapshot = matchSnapshots.get(matchId);
-                    String matchSnapshotPayload = objectMapper.writeValueAsString(matchSnapshot);
-                    TextMessage matchSnapshotMessage = new TextMessage(matchSnapshotPayload);
+
+                    TextMessage matchSnapshotMessage = 
+                        matchIdToMessage.computeIfAbsent(
+                            matchId,
+                            key -> {
+                                MatchSnapshot matchSnapshot = matchSnapshots.get(key);
+                                if (matchSnapshot == null) {
+                                    logger.error("Snapshot not found for matchId {}", key);
+                                    return null;
+                                }
+
+                                String matchSnapshotPayload = objectMapper.writeValueAsString(matchSnapshot);
+                                return new TextMessage(matchSnapshotPayload);
+                            });
+
                     try {
                         s.sendMessage(matchSnapshotMessage);
                     } catch (Exception e) {

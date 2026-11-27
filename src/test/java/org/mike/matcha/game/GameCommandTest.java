@@ -16,13 +16,14 @@ class GameCommandTest {
     @Test
     void joinCommandAddsPlayerToMatch() {
         MatchManager manager = new MatchManager();
-        new CreateMatchCommand("m1", "Match 1", "desc").execute(manager);
+        new CreateMatchCommand("Match 1", "desc").execute(manager);
+        String matchId = manager.getMatches().stream().findFirst().orElseThrow().getMatchId();
         manager.addPlayer(new Player("p1", new Player.Position(100f, 100f)));
 
-        new JoinCommand("m1", "p1").execute(manager);
+        new JoinCommand(matchId, "p1").execute(manager);
 
         Match match = manager.getMatches().stream()
-            .filter(m -> m.getMatchId().equals("m1"))
+            .filter(m -> m.getMatchId().equals(matchId))
             .findFirst()
             .orElseThrow();
         assertNotNull(match.getPlayer("p1"));
@@ -43,14 +44,15 @@ class GameCommandTest {
     @Test
     void leaveCommandRemovesPlayer() {
         MatchManager manager = new MatchManager();
-        new CreateMatchCommand("m1", "Match 1", "desc").execute(manager);
+        new CreateMatchCommand("Match 1", "desc").execute(manager);
+        String matchId = manager.getMatches().stream().findFirst().orElseThrow().getMatchId();
         manager.addPlayer(new Player("p1", new Player.Position(100f, 100f)));
-        new JoinCommand("m1", "p1").execute(manager);
+        new JoinCommand(matchId, "p1").execute(manager);
 
         new LeaveCommand("p1").execute(manager);
 
         Match match = manager.getMatches().stream()
-            .filter(m -> m.getMatchId().equals("m1"))
+            .filter(m -> m.getMatchId().equals(matchId))
             .findFirst()
             .orElseThrow();
         assertTrue(match.getPlayer("p1") == null);

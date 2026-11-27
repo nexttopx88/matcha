@@ -15,15 +15,14 @@ class GameTest {
     @Test
     void addAndRemovePlayerWorks() {
         MatchManager manager = new MatchManager();
-        String matchId = manager.createMatch("m1", "Match 1", "desc");
-        assertEquals("m1", matchId);
+        String matchId = manager.createMatch("Match 1", "desc");
 
         Player player = new Player("p1", new Position(100f, 100f));
         manager.addPlayer(player);
-        manager.joinMatch("m1", "p1");
+        manager.joinMatch(matchId, "p1");
 
         Match match = manager.getMatches().stream()
-            .filter(m -> m.getMatchId().equals("m1"))
+            .filter(m -> m.getMatchId().equals(matchId))
             .findFirst()
             .orElseThrow();
         assertNotNull(match.getPlayer("p1"));
@@ -49,10 +48,10 @@ class GameTest {
     @Test
     void getMatchesReturnsSnapshotCopy() {
         MatchManager manager = new MatchManager();
-        manager.createMatch("m1", "Match 1", "desc");
+        manager.createMatch("Match 1", "desc");
 
         List<Match> snapshot = manager.getMatches().stream().toList();
-        manager.createMatch("m2", "Match 2", "desc");
+        manager.createMatch("Match 2", "desc");
 
         assertEquals(1, snapshot.size());
         assertEquals(2, manager.getMatches().size());

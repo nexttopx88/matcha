@@ -13,13 +13,13 @@ class GameLoopTest {
     @Test
     void managerPublishesMatchSnapshots() throws InterruptedException {
         MatchManager manager = new MatchManager();
-        manager.createMatch("m1", "Match 1", "desc");
+        String matchId = manager.createMatch("Match 1", "desc");
         manager.addPlayer(new Player("p1", new Player.Position(100f, 100f)));
-        manager.joinMatch("m1", "p1");
+        manager.joinMatch(matchId, "p1");
 
         try {
             manager.start();
-            MatchSnapshot snapshot = waitForSnapshot(manager, "m1", 2000);
+            MatchSnapshot snapshot = waitForSnapshot(manager, matchId, 2000);
 
             assertNotNull(snapshot);
             assertTrue(snapshot.tick() > 0);
