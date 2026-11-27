@@ -1,6 +1,6 @@
 package org.mike.matcha;
 
-import org.mike.matcha.game.GameLoop;
+import org.mike.matcha.game.MatchManager;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -9,10 +9,10 @@ import jakarta.annotation.PreDestroy;
 
 @SpringBootApplication
 public class MatchaApplication {
-	private final GameLoop gameLoop;
+	private final MatchManager matchManager;
 
-	public MatchaApplication(GameLoop gameLoop) {
-		this.gameLoop = gameLoop;
+	public MatchaApplication(MatchManager matchManager) {
+		this.matchManager = matchManager;
 	}
 
 	public static void main(String[] args) {
@@ -21,11 +21,11 @@ public class MatchaApplication {
 
 	@PostConstruct
 	public void startGameLoop() {
-		gameLoop.start();
+		matchManager.start();
 	}
 
 	@PreDestroy
 	public void stopGameLoop() {
-		gameLoop.stop();
+		matchManager.stop();
 	}
 }

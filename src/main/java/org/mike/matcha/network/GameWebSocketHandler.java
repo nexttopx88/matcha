@@ -11,13 +11,12 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import org.mike.matcha.game.GameCommand.CreateMatchCommand;
-import org.mike.matcha.game.GameCommand.JoinCommand;
-import org.mike.matcha.game.GameCommand.LeaveCommand;
-import org.mike.matcha.game.GameCommand.MoveCommand;
-import org.mike.matcha.game.GameLoop;
 import org.mike.matcha.game.Match;
+import org.mike.matcha.game.MatchCommand.MoveCommand;
+import org.mike.matcha.game.MatchManager;
+import org.mike.matcha.game.Player;
 import org.mike.matcha.game.Player.Direction;
+import org.mike.matcha.game.Player.Position;
 import org.mike.matcha.protocol.ClientMessage;
 import org.mike.matcha.protocol.ConnectMessage;
 import org.mike.matcha.protocol.CreateMatchRequest;
@@ -47,7 +46,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private static final Logger logger = LoggerFactory.getLogger(GameWebSocketHandler.class);
 
-    private final GameLoop gameLoop;
+    private final MatchManager matchManager;
     private final ObjectMapper objectMapper;
 
     private final Map<String, String> sessionIdMap = new ConcurrentHashMap<>();
@@ -56,8 +55,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private final ScheduledExecutorService broadcastScheduler =
         Executors.newSingleThreadScheduledExecutor();
 
-    public GameWebSocketHandler(GameLoop gameLoop, ObjectMapper objectMapper) {
-        this.gameLoop = gameLoop;
+    public GameWebSocketHandler(MatchManager matchManager, ObjectMapper objectMapper) {
+        this.matchManager = matchManager;
         this.objectMapper = objectMapper;
     }
 
@@ -68,6 +67,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         String playerId = UUID.randomUUID().toString();
         sessionIdMap.put(safe.getId(), playerId);
         sessionRegistry.put(safe.getId(), safe);
+
+        Player player = new Player(playerId, new Position(10.0f, 10.0f));
+        matchManager.addPlayer(player);
 
         logger.info("Connected: {}", safe.getId());
         ConnectMessage connectMessage = new ConnectMessage("welcome", playerId);
@@ -109,8 +111,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
-            String matchId = UUID.randomUUID().toString();
-            gameLoop.addCommand(new CreateMatchCommand(matchId, createMatchRequest.name(), createMatchRequest.desc()));
+            String matchId = matchManager.createMatch(createMatchRequest.name(), createMatchRequest.desc());
             logger.info("Created match: session: {}, match{}", session.getId(), matchId);
             CreateMatchResponse createMatchResponse = new CreateMatchResponse("create_match", matchId);
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(createMatchResponse)));
@@ -126,7 +127,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
 
-            Collection<Match> matches = gameLoop.getMatches();
+            Collection<Match> matches = matchManager.getMatches();
             List<MatchListItem> matchListItems = matches.stream().map(
                 match -> new MatchListItem(match.getMatchId(), match.getName(), match.getDesc())
             ).toList();
@@ -145,8 +146,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
             
-            gameLoop.addCommand(new JoinCommand(joinRequest.matchId(), playerId));
-            logger.info("Joined: session: {}, match{}", session.getId(), joinRequest.matchId());
+            matchManager.joinMatch(joinRequest.matchId(), playerId);
+            logger.info("Joined: session: {}, match {}", session.getId(), joinRequest.matchId());
             JoinMatchResponse joinResponse = new JoinMatchResponse("join_match", joinRequest.matchId(), playerId);
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(joinResponse)));
         } catch (JacksonException | IOException ex) {
@@ -170,7 +171,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
             
-            gameLoop.addCommand(new MoveCommand(playerId, new Direction(dx, dy)));
+            matchManager.addCommand(playerId, new MoveCommand(playerId, new Direction(dx, dy)));
 
             logger.debug("Received: {}", moveMessage);
         } catch (JacksonException ex) {
@@ -195,7 +196,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
     private void cleanup(WebSocketSession session) {
         String playerId = sessionIdMap.get(session.getId());
         if (playerId != null) {
-            gameLoop.addCommand(new LeaveCommand(playerId));
+            matchManager.removePlayer(playerId);
         }
 
         sessionIdMap.remove(session.getId());
@@ -207,7 +208,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         int periodMs = 50;
         broadcastScheduler.scheduleAtFixedRate(() -> {
             try {
-                Map<String, MatchSnapshot> matchSnapshots = gameLoop.getMatchSnapshots();
+                Map<String, MatchSnapshot> matchSnapshots = matchManager.getMatchSnapshots();
                 Map<String, String> playerToMatch = matchSnapshots.entrySet().stream()
                     .flatMap(e -> e.getValue().playerDos().stream()
                         .map(v -> Map.entry(v.playerId(), e.getKey())))
@@ -215,8 +216,9 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 sessionRegistry.values().forEach(s -> {
                     String playerId = sessionIdMap.get(s.getId());
                     String matchId = playerToMatch.get(playerId);
+                    logger.info("playerId {} matchId {}", playerId, matchId);
                     if (matchId == null) {
-                        logger.debug("No match found for playerId {}", playerId);
+                        logger.info("No match found for playerId {}", playerId);
                         return;
                     }
                     

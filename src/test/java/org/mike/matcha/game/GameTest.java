@@ -14,32 +14,32 @@ class GameTest {
 
     @Test
     void addAndRemovePlayerWorks() {
-        MatchManager game = new MatchManager();
-        String matchId = "m1";
-        game.addMatch(new Match(matchId, "Match 1", "desc"));
-        Player player = new Player("p1", new Position(100f, 100f));
+        MatchManager manager = new MatchManager();
+        String matchId = manager.createMatch("m1", "Match 1", "desc");
+        assertEquals("m1", matchId);
 
-        game.addPlayer(matchId, player);
-        Match match = game.getMatches().stream()
-            .filter(m -> m.getMatchId().equals(matchId))
+        Player player = new Player("p1", new Position(100f, 100f));
+        manager.addPlayer(player);
+        manager.joinMatch("m1", "p1");
+
+        Match match = manager.getMatches().stream()
+            .filter(m -> m.getMatchId().equals("m1"))
             .findFirst()
             .orElseThrow();
         assertNotNull(match.getPlayer("p1"));
 
-        game.removePlayer("p1");
+        manager.removePlayer("p1");
         assertNull(match.getPlayer("p1"));
     }
 
     @Test
-    void updateMovesAndClampsToArenaBounds() {
-        MatchManager game = new MatchManager();
-        String matchId = "m1";
-        game.addMatch(new Match(matchId, "Match 1", "desc"));
+    void matchMovesAndClampsPlayersToArenaBounds() {
+        Match match = new Match("m1", "Match 1", "desc");
         Player player = new Player("p1", new Position(790f, 590f));
-        game.addPlayer(matchId, player);
-        game.updatePlayerDirection("p1", new Direction(1f, 1f));
+        match.addPlayer(player);
+        match.updatePlayerDirection("p1", new Direction(1f, 1f));
 
-        game.update(1.0f);
+        match.updateMatch();
 
         Position pos = player.getPosition();
         assertEquals(788f, pos.x(), 0.0001f);
@@ -47,16 +47,14 @@ class GameTest {
     }
 
     @Test
-    void getMatchesReturnsCopy() {
-        MatchManager game = new MatchManager();
-        game.addMatch(new Match("m1", "Match 1", "desc"));
-        game.addMatch(new Match("m2", "Match 2", "desc"));
-        game.addPlayer("m1", new Player("p1", new Position(1f, 1f)));
+    void getMatchesReturnsSnapshotCopy() {
+        MatchManager manager = new MatchManager();
+        manager.createMatch("m1", "Match 1", "desc");
 
-        List<Match> snapshot = game.getMatches().stream().toList();
+        List<Match> snapshot = manager.getMatches().stream().toList();
+        manager.createMatch("m2", "Match 2", "desc");
 
-        game.addPlayer("m2", new Player("p2", new Position(2f, 2f)));
-
-        assertEquals(2, snapshot.size());
+        assertEquals(1, snapshot.size());
+        assertEquals(2, manager.getMatches().size());
     }
 }
