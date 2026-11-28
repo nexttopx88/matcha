@@ -25,6 +25,7 @@ class GameTest {
             .filter(m -> m.getMatchId().equals(matchId))
             .findFirst()
             .orElseThrow();
+        match.updateMatch();
         assertNotNull(match.getPlayer("p1"));
 
         manager.removePlayer("p1");

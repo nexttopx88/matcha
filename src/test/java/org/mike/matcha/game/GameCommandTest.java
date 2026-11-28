@@ -5,9 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
-import org.mike.matcha.game.GameCommand.CreateMatchCommand;
-import org.mike.matcha.game.GameCommand.JoinCommand;
-import org.mike.matcha.game.GameCommand.LeaveCommand;
+import org.mike.matcha.game.MatchCommand.JoinCommand;
+import org.mike.matcha.game.MatchCommand.LeaveCommand;
 import org.mike.matcha.game.MatchCommand.MoveCommand;
 import org.mike.matcha.game.Player.Direction;
 
@@ -15,17 +14,11 @@ class GameCommandTest {
 
     @Test
     void joinCommandAddsPlayerToMatch() {
-        MatchManager manager = new MatchManager();
-        new CreateMatchCommand("Match 1", "desc").execute(manager);
-        String matchId = manager.getMatches().stream().findFirst().orElseThrow().getMatchId();
-        manager.addPlayer(new Player("p1", new Player.Position(100f, 100f)));
+        Match match = new Match("m1", "Match 1", "desc");
+        Player player = new Player("p1", new Player.Position(100f, 100f));
 
-        new JoinCommand(matchId, "p1").execute(manager);
+        new JoinCommand("m1", player).execute(match);
 
-        Match match = manager.getMatches().stream()
-            .filter(m -> m.getMatchId().equals(matchId))
-            .findFirst()
-            .orElseThrow();
         assertNotNull(match.getPlayer("p1"));
     }
 
@@ -43,18 +36,12 @@ class GameCommandTest {
 
     @Test
     void leaveCommandRemovesPlayer() {
-        MatchManager manager = new MatchManager();
-        new CreateMatchCommand("Match 1", "desc").execute(manager);
-        String matchId = manager.getMatches().stream().findFirst().orElseThrow().getMatchId();
-        manager.addPlayer(new Player("p1", new Player.Position(100f, 100f)));
-        new JoinCommand(matchId, "p1").execute(manager);
+        Match match = new Match("m1", "Match 1", "desc");
+        Player player = new Player("p1", new Player.Position(100f, 100f));
+        match.addPlayer(player);
 
-        new LeaveCommand("p1").execute(manager);
+        new LeaveCommand("m1", "p1").execute(match);
 
-        Match match = manager.getMatches().stream()
-            .filter(m -> m.getMatchId().equals(matchId))
-            .findFirst()
-            .orElseThrow();
         assertTrue(match.getPlayer("p1") == null);
     }
 }

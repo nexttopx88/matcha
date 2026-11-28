@@ -107,10 +107,7 @@ public class MatchManager {
         playerIdToPlayer.remove(playerId);
         String matchId = playerIdToMatchId.get(playerId);
         if (matchId != null) {
-            Match match = matchIdToMatch.get(matchId);
-            if (match != null) {
-                match.removePlayer(playerId);
-            }
+            leaveMatch(matchId, playerId);
             playerIdToMatchId.remove(playerId);
         }
     }
