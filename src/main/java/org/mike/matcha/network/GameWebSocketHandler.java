@@ -237,7 +237,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                     String playerId = sessionIdMap.get(s.getId());
                     String matchId = playerToMatch.get(playerId);
                     if (matchId == null) {
-                        logger.error("No match found for playerId {}", playerId);
+                        logger.debug("No match found for playerId {}", playerId);
                         return;
                     }
 
@@ -254,6 +254,11 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                                 String matchSnapshotPayload = objectMapper.writeValueAsString(matchSnapshot);
                                 return new TextMessage(matchSnapshotPayload);
                             });
+
+                    if (matchSnapshotMessage == null) {
+                        logger.error("No snapshot found for matchId: {}", matchId);
+                        return;
+                    }
 
                     try {
                         s.sendMessage(matchSnapshotMessage);

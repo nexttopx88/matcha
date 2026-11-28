@@ -29,6 +29,7 @@ class GameTest {
         assertNotNull(match.getPlayer("p1"));
 
         manager.removePlayer("p1");
+        match.updateMatch();
         assertNull(match.getPlayer("p1"));
     }
 

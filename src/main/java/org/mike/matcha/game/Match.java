@@ -84,8 +84,10 @@ public class Match {
         try {
             int n = commandQueue.size();
             for (int i = 0; i < n; i++) {
-                MatchCommand c = commandQueue.remove();
-                c.execute(this);
+                MatchCommand c = commandQueue.poll();
+                if (c != null) {
+                    c.execute(this);
+                }
             }
 
             long currTimeNanos = System.nanoTime();

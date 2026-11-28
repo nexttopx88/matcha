@@ -51,6 +51,11 @@ public class MatchManager {
 
     public synchronized void removeMatch(String matchId) {
         Match match = matchIdToMatch.get(matchId);
+        if (match == null) {
+            logger.error("Match not found for player removal: {}", matchId);
+            return;
+        }
+
         for (Player p : match.getPlayers()) {
             playerIdToMatchId.remove(p.getPlayerId());
         }
@@ -62,7 +67,7 @@ public class MatchManager {
         }
     }
 
-    public Collection<Match> getMatches() {
+    public synchronized Collection<Match> getMatches() {
         return List.copyOf(matchIdToMatch.values());
     }
 
@@ -74,33 +79,23 @@ public class MatchManager {
         Player player = playerIdToPlayer.get(playerId);
         if (player == null) {
             logger.error("Player not found for join operation: {}", playerId);
+            return;
+        }
+        
+        if (playerIdToMatchId.containsKey(playerId)) {
+            String currentMatchId = playerIdToMatchId.get(playerId);
+            leaveMatch(currentMatchId, playerId);
+        }
+
+        Match match = matchIdToMatch.get(matchId);
+        if (match == null) {
+            logger.error("Match not found: {}", matchId);
+            return;
         }
 
         JoinCommand joinCommand = new JoinCommand(matchId, player);
         routeCommand(matchId, joinCommand);
-        
-        if (playerIdToMatchId.containsKey(playerId)) {
-            leaveMatch(playerId, playerId);
-        }
-
-        Match match = matchIdToMatch.get(matchId);
-        if (match == null) {
-            logger.error("Match not found: {}", matchId);
-            return;
-        }
-
         playerIdToMatchId.put(playerId, matchId);
-    }
-
-    public synchronized void leaveMatch(String matchId, String playerId) {
-        LeaveCommand leaveCommand = new LeaveCommand(matchId, playerId);
-        routeCommand(matchId, leaveCommand);
-
-        Match match = matchIdToMatch.get(matchId);
-        if (match == null) {
-            logger.error("Match not found: {}", matchId);
-            return;
-        }
     }
 
     public synchronized void removePlayer(String playerId) {
@@ -112,7 +107,13 @@ public class MatchManager {
         }
     }
 
-    public void routeCommand(String matchId, MatchCommand command) {
+    public synchronized void leaveMatch(String matchId, String playerId) {
+        LeaveCommand leaveCommand = new LeaveCommand(matchId, playerId);
+        routeCommand(matchId, leaveCommand);
+        playerIdToMatchId.remove(playerId);
+    }
+
+    public synchronized void routeCommand(String matchId, MatchCommand command) {
         Match match = matchIdToMatch.get(matchId);
         if (match == null) {
             logger.error("Match {} not round for command routing", matchId);
@@ -122,7 +123,7 @@ public class MatchManager {
         match.addCommand(command);
     }
 
-    public Map<String, MatchSnapshot> getMatchSnapshots() {
+    public synchronized Map<String, MatchSnapshot> getMatchSnapshots() {
         Map<String, MatchSnapshot> snapshots = new java.util.HashMap<>();
         for (Match match : matchIdToMatch.values()) {
             MatchSnapshot snapshot = match.getSnapshot();
@@ -130,6 +131,7 @@ public class MatchManager {
                 snapshots.put(match.getMatchId(), snapshot);
             }
         }
+
         return snapshots;
     }
 
