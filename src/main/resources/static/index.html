@@ -106,7 +106,7 @@ window.addEventListener('keydown',e=>{const tag=e.target?.tagName;if(tag==='INPU
 window.addEventListener('keyup',e=>{const k=e.key.toLowerCase();if(movementKeys.has(k)){e.preventDefault();keys.delete(k)}});
 window.addEventListener('blur',()=>keys.clear());
 function direction(){let dx=0,dy=0;if(keys.has('a')||keys.has('arrowleft'))dx--;if(keys.has('d')||keys.has('arrowright'))dx++;if(keys.has('w')||keys.has('arrowup'))dy--;if(keys.has('s')||keys.has('arrowdown'))dy++;const len=Math.hypot(dx,dy);return len?{dx:dx/len,dy:dy/len}:{dx:0,dy:0}}
-setInterval(()=>{if(online()&&currentMatchId)send({type:'input',...direction()})},CFG.inputMs);
+setInterval(()=>{if(online()&&currentMatchId)send({type:'input',matchId:currentMatchId,...direction()})},CFG.inputMs);
 function receiveSnapshot(msg){if(!currentMatchId||msg.matchId!==currentMatchId||!Number.isSafeInteger(msg.tick)||!Array.isArray(msg.playerDos)||msg.tick<=latestTick)return;
  if(!msg.playerDos.every(p=>p&&typeof p.playerId==='string'&&Number.isFinite(p.x)&&Number.isFinite(p.y)))return;
  const now=performance.now();if(lastArrival){arrivalIntervals.push(now-lastArrival);if(arrivalIntervals.length>30)arrivalIntervals.shift()}

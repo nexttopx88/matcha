@@ -10,6 +10,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
+import org.mike.matcha.game.MatchCommand.JoinCommand;
+import org.mike.matcha.game.MatchCommand.LeaveCommand;
 import org.mike.matcha.protocol.MatchSnapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,11 @@ public class MatchManager {
     }
 
     public synchronized void removeMatch(String matchId) {
+        Match match = matchIdToMatch.get(matchId);
+        for (Player p : match.getPlayers()) {
+            playerIdToMatchId.remove(p.getPlayerId());
+        }
+
         matchIdToMatch.remove(matchId);
         ScheduledFuture<?> future = matchIdToFuture.remove(matchId);
         if (future != null) {
@@ -64,14 +71,16 @@ public class MatchManager {
     }
 
     public synchronized void joinMatch(String matchId, String playerId) {
-        if (playerIdToMatchId.containsKey(playerId)) {
-            removePlayer(playerId);
-        }
-
         Player player = playerIdToPlayer.get(playerId);
         if (player == null) {
-            logger.error("Player not found: {}", playerId);
-            return;
+            logger.error("Player not found for join operation: {}", playerId);
+        }
+
+        JoinCommand joinCommand = new JoinCommand(matchId, player);
+        routeCommand(matchId, joinCommand);
+        
+        if (playerIdToMatchId.containsKey(playerId)) {
+            leaveMatch(playerId, playerId);
         }
 
         Match match = matchIdToMatch.get(matchId);
@@ -80,8 +89,18 @@ public class MatchManager {
             return;
         }
 
-        match.addPlayer(player);
         playerIdToMatchId.put(playerId, matchId);
+    }
+
+    public synchronized void leaveMatch(String matchId, String playerId) {
+        LeaveCommand leaveCommand = new LeaveCommand(matchId, playerId);
+        routeCommand(matchId, leaveCommand);
+
+        Match match = matchIdToMatch.get(matchId);
+        if (match == null) {
+            logger.error("Match not found: {}", matchId);
+            return;
+        }
     }
 
     public synchronized void removePlayer(String playerId) {
@@ -96,16 +115,10 @@ public class MatchManager {
         }
     }
 
-    public void addCommand(String playerId, MatchCommand command) {
-        String matchId = playerIdToMatchId.get(playerId);
-        if (matchId == null) {
-            logger.error("MatchId not found for playerId {}", playerId);
-            return;
-        }
-
+    public void routeCommand(String matchId, MatchCommand command) {
         Match match = matchIdToMatch.get(matchId);
         if (match == null) {
-            logger.error("Match not found for matchId {}", matchId);
+            logger.error("Match {} not round for command routing", matchId);
             return;
         }
 

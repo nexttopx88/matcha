@@ -1,3 +1,3 @@
 package org.mike.matcha.protocol;
 
-public record MoveMessage(String type, float dx, float dy) implements ClientMessage {}
+public record MoveMessage(String type, String matchId, float dx, float dy) implements ClientMessage {}

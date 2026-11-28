@@ -11,4 +11,18 @@ public interface MatchCommand {
             match.updatePlayerDirection(playerId, direction);
         }
     }
+
+    public record JoinCommand(String matchId, Player player) implements MatchCommand {
+        @Override
+        public void execute(Match match) {
+            match.addPlayer(player);
+        }
+    }
+
+    public record LeaveCommand(String matchId, String playerId) implements MatchCommand {
+        @Override
+        public void execute(Match match) {
+            match.removePlayer(playerId);
+        }
+    }
 }

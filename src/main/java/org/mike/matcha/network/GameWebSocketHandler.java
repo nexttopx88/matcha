@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.mike.matcha.game.Match;
+import org.mike.matcha.game.MatchCommand.JoinCommand;
+import org.mike.matcha.game.MatchCommand.LeaveCommand;
 import org.mike.matcha.game.MatchCommand.MoveCommand;
 import org.mike.matcha.game.MatchManager;
 import org.mike.matcha.game.Player;
@@ -26,6 +28,7 @@ import org.mike.matcha.protocol.GetMatchesRequest;
 import org.mike.matcha.protocol.GetMatchesResponse;
 import org.mike.matcha.protocol.JoinMatchRequest;
 import org.mike.matcha.protocol.JoinMatchResponse;
+import org.mike.matcha.protocol.LeaveMatchRequest;
 import org.mike.matcha.protocol.MatchListItem;
 import org.mike.matcha.protocol.MatchSnapshot;
 import org.mike.matcha.protocol.MoveMessage;
@@ -100,6 +103,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             case CreateMatchRequest c -> handleCreateMatch(safe, c);
             case GetMatchesRequest g -> handleGetMatches(safe, g);
             case JoinMatchRequest j -> handleJoinMatch(safe, playerId, j);
+            case LeaveMatchRequest l -> handleLeaveMatch(safe, playerId, l);
             case MoveMessage m -> handleMove(safe, playerId, m);
             default -> throw new IllegalArgumentException("Invalid command type: "+msg);
         }
@@ -146,13 +150,27 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 logger.error("Invalid join request type: "+joinRequest.type());
                 return;
             }
-            
+
             matchManager.joinMatch(joinRequest.matchId(), playerId);
-            logger.info("Joined: session: {}, match {}", session.getId(), joinRequest.matchId());
+            logger.info("Joined: session: {}, player {}, match {}", session.getId(), joinRequest.playerId(), joinRequest.matchId());
             JoinMatchResponse joinResponse = new JoinMatchResponse("join_match", joinRequest.matchId(), playerId);
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(joinResponse)));
         } catch (JacksonException | IOException ex) {
             logger.warn("Join operation failed: {}", ex.getMessage(), ex);
+        }
+    }
+
+    private void handleLeaveMatch(WebSocketSession session, String playerId, LeaveMatchRequest leaveRequest) {
+        try {
+            if (!"leave_match".equals(leaveRequest.type())) {
+                logger.error("Invalid leave request type: "+leaveRequest.type());
+                return;
+            }
+
+            matchManager.leaveMatch(leaveRequest.matchId(), playerId);
+            logger.info("Left: session: {}, player {}, match {}", session.getId(), playerId, leaveRequest.matchId());
+        } catch (JacksonException ex) {
+            logger.warn("Leave operation failed: {}", ex.getMessage(), ex);
         }
     }
 
@@ -172,7 +190,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
             
-            matchManager.addCommand(playerId, new MoveCommand(playerId, new Direction(dx, dy)));
+            matchManager.routeCommand(moveMessage.matchId(), new MoveCommand(playerId, new Direction(dx, dy)));
 
             logger.debug("Received: {}", moveMessage);
         } catch (JacksonException ex) {
@@ -218,9 +236,8 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 sessionRegistry.values().forEach(s -> {
                     String playerId = sessionIdMap.get(s.getId());
                     String matchId = playerToMatch.get(playerId);
-                    logger.info("playerId {} matchId {}", playerId, matchId);
                     if (matchId == null) {
-                        logger.info("No match found for playerId {}", playerId);
+                        logger.error("No match found for playerId {}", playerId);
                         return;
                     }
 

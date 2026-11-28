@@ -9,18 +9,4 @@ public interface GameCommand {
             matchManager.createMatch(name, desc);
         }
     }
-
-    public record JoinCommand(String matchId, String playerId) implements GameCommand {
-        @Override
-        public void execute(MatchManager matchManager) {
-            matchManager.joinMatch(matchId, playerId);
-        }
-    }
-
-    public record LeaveCommand(String playerId) implements GameCommand {
-        @Override
-        public void execute(MatchManager matchManager) {
-            matchManager.removePlayer(playerId);
-        }
-    }
 }
