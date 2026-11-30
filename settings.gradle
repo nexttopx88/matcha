@@ -1,1 +1,3 @@
 rootProject.name = 'matcha'
+
+include 'gateway', 'game-server', 'protocol'
