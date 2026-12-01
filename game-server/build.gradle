@@ -34,3 +34,7 @@ tasks.named('test') {
 tasks.named('jar') {
 	enabled = false
 }
+
+tasks.named('bootJar') {
+	archiveFileName = 'game-server.jar'
+}

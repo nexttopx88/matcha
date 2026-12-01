@@ -2,16 +2,31 @@
 name: matcha
 
 services:
-  matcha:
+  gateway:
     build:
       context: .
-      dockerfile: Dockerfile
-    image: matcha:local
+      dockerfile: gateway/Dockerfile
+    image: gateway:local
     ports:
       - "127.0.0.1:8080:8080"
     environment:
+      GAME_SERVER_HOST: game-server
+      GAME_SERVER_PORT: 9090
       SPRING_PROFILES_ACTIVE: docker
       SERVER_PORT: 8080
+    depends_on:
+      - game-server
+    mem_limit: 384m    
+    restart: unless-stopped
+
+  game-server:
+    build:
+      context: .
+      dockerfile: game-server/Dockerfile
+    image: game-server:local
+    expose:
+      - "9090"
+    mem_limit: 512m
     restart: unless-stopped
 
   kafka:
