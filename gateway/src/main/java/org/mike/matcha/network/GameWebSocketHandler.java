@@ -49,7 +49,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
 
     private final Map<String, String> sessionIdMap = new ConcurrentHashMap<>();
     private final Map<String, WebSocketSession> sessionRegistry = new ConcurrentHashMap<>();
-    
+
     private final ScheduledExecutorService broadcastScheduler =
         Executors.newSingleThreadScheduledExecutor();
 
@@ -110,6 +110,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
             }
 
             String matchId = gameServerClient.createMatch(createMatchRequest.name(), createMatchRequest.desc());
+            // TODO: matchId not available here, it needed?
             logger.info("Created match: session: {}, match{}", session.getId(), matchId);
             CreateMatchResponse createMatchResponse = new CreateMatchResponse("create_match", matchId);
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(createMatchResponse)));
@@ -183,7 +184,7 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
                 return;
             }
             
-            gameServerClient.routeCommand(moveMessage.matchId(), playerId, dx, dy);
+            gameServerClient.move(moveMessage.matchId(), playerId, dx, dy);
 
             logger.debug("Received: {}", moveMessage);
         } catch (JacksonException ex) {
@@ -215,12 +216,19 @@ public class GameWebSocketHandler extends TextWebSocketHandler {
         sessionRegistry.remove(session.getId());
     }
 
+    // TODO: move some logic to grpc client,
+    // snapshots are pushed from game-server 
 	@PostConstruct
 	public void startBroadcastLoop() {
         int periodMs = 50;
         broadcastScheduler.scheduleAtFixedRate(() -> {
             try {
                 Map<String, MatchSnapshotInfo> matchSnapshots = gameServerClient.getMatchSnapshots();
+                if (matchSnapshots == null) {
+                    logger.error("Null snapshot");
+                    return;
+                }
+                
                 Map<String, String> playerToMatch = matchSnapshots.entrySet().stream()
                     .flatMap(e -> e.getValue().playerDos().stream()
                         .map(v -> Map.entry(v.playerId(), e.getKey())))

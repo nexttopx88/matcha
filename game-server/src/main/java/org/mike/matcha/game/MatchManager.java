@@ -12,7 +12,8 @@ import java.util.concurrent.TimeUnit;
 
 import org.mike.matcha.game.MatchCommand.JoinCommand;
 import org.mike.matcha.game.MatchCommand.LeaveCommand;
-import org.mike.matcha.protocol.MatchSnapshot;
+import org.mike.matcha.game.MatchCommand.MoveCommand;
+import org.mike.matcha.game.Player.Direction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -31,6 +32,11 @@ public class MatchManager {
     private final Map<String, String> playerIdToMatchId = new HashMap<>();
     private final Map<String, ScheduledFuture<?>> matchIdToFuture = new HashMap<>();
     private final long periodMs = 50;
+
+    private final ScheduledExecutorService snapshotScheduler =
+        Executors.newSingleThreadScheduledExecutor();
+
+    private Map<String, Match> matchSnapshots;
 
     public synchronized String createMatch(String name, String desc) {
         String matchId = UUID.randomUUID().toString();
@@ -71,8 +77,9 @@ public class MatchManager {
         return List.copyOf(matchIdToMatch.values());
     }
 
-    public synchronized void addPlayer(Player player) {
-        playerIdToPlayer.put(player.getPlayerId(), player);
+    public synchronized void addPlayer(String playerId) {
+        Player player = new Player(playerId, new Player.Position(12.0f, 12.0f));
+        playerIdToPlayer.put(playerId, player);
     }
 
     public synchronized void joinMatch(String matchId, String playerId) {
@@ -113,6 +120,11 @@ public class MatchManager {
         playerIdToMatchId.remove(playerId);
     }
 
+    public void move(String matchId, String playerId, float dx, float dy) {
+        MoveCommand moveCommand = new MoveCommand(playerId, new Direction(dx, dy));
+        routeCommand(matchId, moveCommand);
+    }
+
     public synchronized void routeCommand(String matchId, MatchCommand command) {
         Match match = matchIdToMatch.get(matchId);
         if (match == null) {
@@ -123,25 +135,36 @@ public class MatchManager {
         match.addCommand(command);
     }
 
-    public synchronized Map<String, MatchSnapshot> getMatchSnapshots() {
-        Map<String, MatchSnapshot> snapshots = new java.util.HashMap<>();
+    public synchronized void updateMatchSnapshots() {
+        Map<String, Match> snapshots = new java.util.HashMap<>();
         for (Match match : matchIdToMatch.values()) {
-            MatchSnapshot snapshot = match.getSnapshot();
-            if (snapshot != null) {
-                snapshots.put(match.getMatchId(), snapshot);
+            Match matchSnapshot = match.getSnapshot();
+            if (snapshots != null) {
+                snapshots.put(match.getMatchId(), matchSnapshot);
             }
         }
 
-        return snapshots;
+        this.matchSnapshots = snapshots;
     }
 
-    @PostConstruct
-    public void start() {
-        logger.info("MatchManager started");
+    public Map<String, Match> getMatchSnapshots() {
+        return this.matchSnapshots;
     }
+
+	@PostConstruct
+	public void startSnapshotLoop() {
+        int periodMs = 50;
+        snapshotScheduler.scheduleAtFixedRate(() -> {
+            try {
+                updateMatchSnapshots();
+            } catch (Exception e) {
+                logger.error("Snapshot loop exception: ", e);
+            }
+        }, 50, periodMs, TimeUnit.MILLISECONDS);
+	}
 
     @PreDestroy
-    public void stop() {
-        scheduler.shutdown();
+    public void stopBroadcastScheduler() {
+        snapshotScheduler.close();
     }
 }

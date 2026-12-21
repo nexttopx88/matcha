@@ -9,8 +9,6 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 import org.mike.matcha.game.Player.Direction;
 import org.mike.matcha.game.Player.Position;
-import org.mike.matcha.protocol.MatchSnapshot;
-import org.mike.matcha.protocol.PlayerState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -29,7 +27,7 @@ public class Match {
 
     private long lastTimeNanos;
     private long tick = 0;
-    private volatile MatchSnapshot matchSnapshot;
+    private volatile Match snapshot;
 
     public Match(String matchId, String name, String desc) {
         this.matchId = matchId;
@@ -48,6 +46,10 @@ public class Match {
 
     public String getDesc() {
         return desc;
+    }
+
+    public long getTick() {
+        return tick;
     }
 
     public void addPlayer(Player p) {
@@ -122,23 +124,22 @@ public class Match {
     }
 
     private void publishSnapshot() {
-        List<PlayerState> playerStates = playerMap.values().stream()
+        Match snapshot = new Match(matchId, name, desc);
+        snapshot.tick = tick;
+        List<Player> players = playerMap.values().stream()
             .map(player ->
-                PlayerState.newBuilder()
-                    .setPlayerId(player.getPlayerId())
-                    .setX(player.getPosition().x())
-                    .setY(player.getPosition().y())
-                    .build()
+                new Player(player.getPlayerId(), player.getPosition())
             )
             .toList();
 
-        this.matchSnapshot = MatchSnapshot.newBuilder()
-            .setTick(tick)
-            .addAllPlayers(playerStates)
-            .build();
+        for (Player player : players) {
+            snapshot.addPlayer(player);
+        }
+
+        this.snapshot = snapshot;
     }
 
-    public MatchSnapshot getSnapshot() {
-        return this.matchSnapshot;
+    public Match getSnapshot() {
+        return this.snapshot;
     }
 }

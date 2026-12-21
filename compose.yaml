@@ -24,8 +24,8 @@ services:
       context: .
       dockerfile: game-server/Dockerfile
     image: game-server:local
-    expose:
-      - "9090"
+    ports:
+      - "9090:9090"
     mem_limit: 512m
     restart: unless-stopped
 

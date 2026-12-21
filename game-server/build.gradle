@@ -19,9 +19,12 @@ repositories {
 
 dependencies {
 	implementation project(':protocol')
+	implementation 'io.grpc:grpc-stub:1.84.1'
+    implementation 'io.grpc:grpc-protobuf:1.84.1'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.slf4j:slf4j-api:2.0.17'
 	implementation 'jakarta.annotation:jakarta.annotation-api:3.0.0'
+	runtimeOnly 'io.grpc:grpc-netty-shaded:1.84.1'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

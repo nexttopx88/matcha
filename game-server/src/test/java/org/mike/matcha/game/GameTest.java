@@ -17,8 +17,7 @@ class GameTest {
         MatchManager manager = new MatchManager();
         String matchId = manager.createMatch("Match 1", "desc");
 
-        Player player = new Player("p1", new Position(100f, 100f));
-        manager.addPlayer(player);
+        manager.addPlayer("p1");
         manager.joinMatch(matchId, "p1");
 
         Match match = manager.getMatches().stream()

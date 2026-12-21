@@ -18,6 +18,10 @@ message GatewayMessage {
     MoveCommand move = 3;
     SubscribeMatch subscribe = 4;
     UnsubscribeMatch unsubscribe = 5;
+    AddPlayer addPlayer = 6;
+    RemovePlayer removePlayer = 7;
+    CreateMatch createMatch = 8;
+    RemoveMatch removeMatch = 9;    
   }
 }
 
@@ -30,13 +34,33 @@ message SubscribeMatch {}
 
 message UnsubscribeMatch {}
 
+message AddPlayer {}
+
+message RemovePlayer {}
+
+message CreateMatch
+{
+  string name = 1;
+  string desc = 2;
+}
+
+message RemoveMatch {}
+
 message GameServerMessage {
   string match_id = 1;
 
   oneof payload {
     MatchSnapshot snapshot = 2;
     CommandError error = 3;
+    MatchCreated matchCreated = 4;
+    MatchSnapshots matchSnapshots = 5;
   }
+}
+
+message MatchCreated {}
+
+message MatchSnapshots {
+  map<string, MatchSnapshot> matches = 1;
 }
 
 message MatchSnapshot {
